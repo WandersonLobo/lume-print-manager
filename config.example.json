@@ -1,0 +1,87 @@
+{
+  "planilha": "produtos.xlsx",
+  "aba": "Produtos",
+  "colunas": {
+    "nome": "Nome",
+    "codigo": "Codigo_Barras",
+    "quantidade": "Quantidade"
+  },
+  "impressora": "NOME_DA_IMPRESSORA",
+  "titulo_principal": "BarTender UltraLite",
+  "max_copias_por_produto": 500,
+  "revisar_primeiro": true,
+  "tempos": {
+    "retorno_ao_programa": 5,
+    "entre_acoes": 0.35,
+    "abrir_propriedades": 1.5,
+    "fechar_propriedades": 0.8,
+    "abrir_impressao": 2,
+    "apos_enviar": 3,
+    "segundos_por_etiqueta": 0.5,
+    "intervalo_fila": 1,
+    "limite_fila": 180,
+    "abrir_modelo": 40
+  },
+  "pontos": {},
+  "fluxos": {
+    "nome": [
+      {
+        "acao": "clique",
+        "ponto": "campo_nome_direto",
+        "espera": 0.5
+      },
+      {
+        "acao": "preencher"
+      }
+    ],
+    "codigo": [
+      {
+        "acao": "duplo_clique",
+        "ponto": "objeto_codigo",
+        "espera": "abrir_propriedades"
+      },
+      {
+        "acao": "clique",
+        "ponto": "campo_codigo"
+      },
+      {
+        "acao": "preencher"
+      },
+      {
+        "acao": "clique",
+        "ponto": "ok_codigo",
+        "espera": "fechar_propriedades"
+      }
+    ],
+    "abrir_impressao": [
+      {
+        "acao": "atalho",
+        "teclas": [
+          "ctrl",
+          "p"
+        ],
+        "espera": "abrir_impressao"
+      }
+    ],
+    "quantidade": [
+      {
+        "acao": "clique",
+        "ponto": "campo_quantidade"
+      },
+      {
+        "acao": "preencher"
+      }
+    ],
+    "imprimir": [
+      {
+        "acao": "clique",
+        "ponto": "botao_imprimir",
+        "espera": "apos_enviar"
+      }
+    ]
+  },
+  "modelo_btw": "",
+  "modelo_calibrado": "",
+  "versao_fluxo": 3,
+  "resolucao_calibrada": []
+}

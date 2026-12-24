@@ -221,3 +221,25 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Dados locais da operação e perfis calibrados
+config.json
+config.*.json
+!config.example.json
+*.xlsx
+*.xls
+*.xlsm
+*.xlsb
+*.csv
+*.btw
+*.log
+~$*
+
+# Ambientes, segredos e arquivos temporários do editor
+.venv/
+.env.*
+!.env.example
+.idea/
+.vscode/
+*.tmp
+*.bak
