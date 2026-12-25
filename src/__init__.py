@@ -1,1 +1,1 @@
-"""Automação local de etiquetas Lume."""
+"""Automação local de etiquetas do Lume Print Manager."""

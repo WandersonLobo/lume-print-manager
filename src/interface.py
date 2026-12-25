@@ -32,7 +32,7 @@ class Aplicativo:
         self.arquivo = tk.StringVar()
         self.resumo = tk.StringVar()
         self.modelo_info = tk.StringVar()
-        self.root.title('LUME | Gerenciador de etiquetas')
+        self.root.title('Lume Print Manager | Gerenciador de etiquetas')
         self.root.geometry('1000x650')
         self.root.minsize(780, 510)
         style = ttk.Style(root)

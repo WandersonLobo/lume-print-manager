@@ -11,7 +11,7 @@ BASE = Path(__file__).resolve().parent
 
 
 def argumentos() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description='Impressão em lote Lume via BarTender UltraLite')
+    p = argparse.ArgumentParser(description='Impressão em lote Lume Print Manager via BarTender UltraLite')
     p.add_argument('--config', type=Path, default=BASE / 'config.json')
     p.add_argument('--planilha', type=Path, help='Arquivo Excel alternativo')
     p.add_argument('--inicio', type=int, help='Linha Excel inicial (mínimo 2)')

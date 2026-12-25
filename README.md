@@ -1,12 +1,17 @@
-# Lume — automação BarTender v2.2
+# Lume Print Manager
+
+**Lume Print** é o nome curto do aplicativo. A versão atual é **2.2**. A versão **2.3.0** está em planejamento e o nome previsto para o executável é `LumePrint.exe`. A identidade visual e os documentos de cada empresa ficam no ambiente local.
+
+Consulte a [preparação para desenvolvimento paralelo](docs/preparacao.md) e o [registro de diagnóstico](docs/diagnosticos.md).
 
 Aplicativo Windows: editor Excel, automação do BarTender por PyAutoGUI e controle de fila por pywin32. O BarTender continua responsável pelo layout, código de barras e dimensões. Use uma cópia do documento BTW para evitar alterações acidentais no original.
 
 ## Instalação e atualização
 
-- Extraia o ZIP completo ou aplique o ZIP de atualização dentro da pasta `lume_automacao` existente. O pacote de atualização não inclui `config.json`, `produtos.xlsx`, `.venv` nem o histórico.
+- Extraia o ZIP completo ou aplique o ZIP de atualização na pasta de instalação existente. O pacote de atualização não inclui `config.json`, `produtos.xlsx`, `.venv` nem o histórico.
 - Se necessário, execute `instalar.bat`. O ambiente deve ter Python com Tcl/Tk e dependências instaladas. Se a instalação do Python estiver com DLL ausente, resolva esse problema antes de rodar a interface.
-- Execute `abrir_sistema.bat` (ou `.venv\Scripts\python.exe -m lume.interface`).
+- Em uma instalação nova, antes de abrir a interface, copie `config.example.json` para `config.json` se o perfil ainda não existir. Ajuste o nome da impressora e prepare a planilha indicada no perfil com os cabeçalhos descritos abaixo. Em uma atualização, preserve o perfil, as planilhas e os modelos existentes.
+- Execute `abrir_sistema.bat` (ou `.venv\Scripts\python.exe -m src.interface`).
 
 ## Seleção e calibração do modelo
 
@@ -38,4 +43,4 @@ Ao terminar, feche a janela de impressão sem imprimir. Os perfis antigos são m
 
 `config.json`: `modelo_btw`, `modelo_calibrado`, `impressora` (nome exato no Windows), `pontos`, `fluxos`, `tempos` em segundos (inclusive `abrir_modelo`, padrão 40 segundos), `revisar_primeiro`. Confira o nome da impressora em `listar_impressoras.bat`. Os cliques usam pontos e geometria calibrados, não coordenadas fixas distribuídas. Recalibre ao mudar resolução, zoom, DPI, posição ou layout. `simular.bat` valida a planilha sem abrir BarTender ou imprimir. `imprimir.bat` oferece modo CLI; `calibrar.bat` calibra o perfil padrão após definir o modelo na interface.
 
-Módulos: `modelo.py` (seleção/abertura/identificação BTW), `automacao.py` (cliques/foco/fila), `calibracao.py`, `controle.py` (lotes/pausa/cancelamento/aprovação), `interface.py`, `editor.py`, `planilha.py`, `configuracao.py`. Testes: `python -m pytest -q` (pytest é dependência de desenvolvimento). A integração real com o BarTender e a Elgin deve ser validada no Windows.
+Módulos: `modelo.py` (seleção/abertura/identificação BTW), `automacao.py` (cliques/foco/fila), `calibracao.py`, `controle.py` (lotes/pausa/cancelamento/aprovação), `interface.py`, `editor.py`, `planilha.py`, `configuracao.py`. Testes: `python -m pytest -q` (pytest é dependência de desenvolvimento). A integração real com o BarTender e a impressora local deve ser validada no Windows.
