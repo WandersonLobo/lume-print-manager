@@ -1,22 +1,22 @@
 import json
 from pathlib import Path
-from lume.modelo import titulo_modelo, caminho_modelo
-from lume.configuracao import carregar
-from lume.controle import Controle, imprimir
-from lume.planilha import Produto
+from src.modelo import titulo_modelo, caminho_modelo
+from src.configuracao import carregar
+from src.controle import Controle, imprimir
+from src.planilha import Produto
 from test_editor_controle import AutoFake, CFG
 
 
 def test_titulo_modelo(tmp_path):
-    p=tmp_path/'Lume 100.btw'; p.touch()
+    p=tmp_path/'Exemplo 01.btw'; p.touch()
     assert caminho_modelo({'modelo_btw':str(p)}) == p
-    assert titulo_modelo('ELGIN Special Edition BarTender UltraLite - [Lume 100.btw *]',p,'BarTender UltraLite')
-    assert not titulo_modelo('BarTender UltraLite - [Outro Lume 100.btw]',p,'BarTender UltraLite')
-    assert not titulo_modelo('Bloco de Notas - [Lume 100.btw]',p,'BarTender UltraLite')
+    assert titulo_modelo('BarTender UltraLite - [Exemplo 01.btw *]',p,'BarTender UltraLite')
+    assert not titulo_modelo('BarTender UltraLite - [Outro Exemplo 01.btw]',p,'BarTender UltraLite')
+    assert not titulo_modelo('Bloco de Notas - [Exemplo 01.btw]',p,'BarTender UltraLite')
 
 
 def test_migracao_fluxo(tmp_path):
-    config=Path(__file__).resolve().parents[1]/'config.json'
+    config=Path(__file__).resolve().parents[1]/'config.example.json'
     c=json.loads(config.read_text(encoding='utf-8'));c.pop('versao_fluxo',None);c['pontos']={'objeto_nome':{}}
     c['fluxos']['nome']=[{'acao':'duplo_clique','ponto':'objeto_nome'}]
     p=tmp_path/'perfil.json';p.write_text(json.dumps(c),encoding='utf-8')

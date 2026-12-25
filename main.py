@@ -4,8 +4,8 @@ import logging
 import sys
 import time
 from pathlib import Path
-from lume.configuracao import carregar
-from lume.planilha import ler_produtos
+from src.configuracao import carregar
+from src.planilha import ler_produtos
 
 BASE = Path(__file__).resolve().parent
 
@@ -44,7 +44,7 @@ def main() -> int:
                 print(p[2])
             return 0
         if args.calibrar:
-            from lume.calibracao import calibrar
+            from src.calibracao import calibrar
             calibrar(cfg, args.config)
             return 0
         inicio = args.inicio if args.inicio is not None else int(input('Linha inicial (Enter = 2): ').strip() or '2')
@@ -59,7 +59,7 @@ def main() -> int:
             return 0
         if not confirmar(f'Confirme o modelo .btw correto e a impressora {cfg["impressora"]}. A execução enviará impressões reais.', 'INICIAR'):
             return 0
-        from lume.automacao import Automacao
+        from src.automacao import Automacao
         auto = Automacao(cfg)
         auto.exigir_fila_vazia()
         auto.abrir_documento()

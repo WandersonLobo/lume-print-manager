@@ -1,7 +1,7 @@
 from pathlib import Path
 import pytest
 from openpyxl import Workbook
-from lume.planilha import ler_produtos
+from src.planilha import ler_produtos
 
 COLUNAS = {'nome':'Nome', 'codigo':'Codigo_Barras', 'quantidade':'Quantidade'}
 

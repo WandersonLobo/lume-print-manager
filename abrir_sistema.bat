@@ -5,5 +5,5 @@ if not exist .venv\Scripts\python.exe (
   pause
   exit /b 1
 )
-.venv\Scripts\python.exe -m lume.interface
+.venv\Scripts\python.exe -m src.interface
 if errorlevel 1 pause

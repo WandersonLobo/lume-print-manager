@@ -1,8 +1,8 @@
 import threading
 from openpyxl import Workbook, load_workbook
-from lume.editor import EditorPlanilha
-from lume.controle import Controle, imprimir
-from lume.planilha import Produto, ler_produtos
+from src.editor import EditorPlanilha
+from src.controle import Controle, imprimir
+from src.planilha import Produto, ler_produtos
 
 CFG={'aba':'Produtos','colunas':{'nome':'Nome','codigo':'Codigo_Barras','quantidade':'Quantidade'},'tempos':{'retorno_ao_programa':1},'revisar_primeiro':False}
 
