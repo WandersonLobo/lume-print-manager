@@ -119,6 +119,8 @@ class Automacao:
         import win32gui
         import win32process
         import win32print
+        if os.name == 'nt' and getattr(win32print, '__name__', '') == 'win32print':
+            import win32timezone  # noqa: F401
         self.pg, self.clip = pg, pyperclip
         self.gui, self.proc, self.spool = win32gui, win32process, win32print
         self.cfg, self.tempos = cfg, cfg['tempos']

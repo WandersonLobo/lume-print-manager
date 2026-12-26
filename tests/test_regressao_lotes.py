@@ -357,3 +357,8 @@ def test_observador_fecha_em_erro_antes_da_fila(monkeypatch):
         auto.executar('imprimir')
     obs.fechar.assert_called_once()
     assert '_observador_fila' not in vars(auto)
+
+
+def test_spec_inclui_win32timezone_para_enumjobs():
+    spec = Path('LumePrint.spec').read_text(encoding='utf-8')
+    assert 'win32timezone' in spec
