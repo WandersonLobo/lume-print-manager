@@ -1,10 +1,10 @@
 # Lume Print Manager
 
-**Lume Print** é o nome curto do aplicativo. A versão atual é **2.2**. A versão **2.3.0** está em planejamento e o nome previsto para o executável é `LumePrint.exe`. A identidade visual e os documentos de cada empresa ficam no ambiente local.
+**Lume Print** é o nome curto do aplicativo. Esta branch prepara a versão **2.3.0** e o executável Windows LumePrint.exe. Consulte o [guia de operação e recuperação](docs/operacao.md) antes de imprimir.
 
 Consulte a [preparação para desenvolvimento paralelo](docs/preparacao.md) e o [registro de diagnóstico](docs/diagnosticos.md).
 
-Aplicativo Windows: editor Excel, automação do BarTender por PyAutoGUI e controle de fila por pywin32. O BarTender continua responsável pelo layout, código de barras e dimensões. Use uma cópia do documento BTW para evitar alterações acidentais no original.
+Aplicativo Windows: editor Excel, automação do BarTender por PyAutoGUI e controle de fila por pywin32. O BarTender continua responsável pelo layout, código de barras e dimensões. O aplicativo abre cópias operacionais do BTW na mesma pasta.
 
 ## Instalação e atualização
 
@@ -35,9 +35,9 @@ Ao terminar, feche a janela de impressão sem imprimir. Os perfis antigos são m
 - Abra/edite a planilha com a aba `Produtos` e colunas `Nome`, `Codigo_Barras`, `Quantidade`. Duplo clique edita célula, Enter confirma, Esc cancela. Mantenha o código como texto. Feche a planilha no Excel para evitar conflito de gravação.
 - Escolha o intervalo inclusivo de linhas Excel (linha 2 em diante). Se o fim ficar vazio, segue até a primeira linha com campo obrigatório vazio. Dados inválidos são rejeitados antes de imprimir.
 - Clique **Imprimir** e confirme o total e o modelo. A interface minimiza e o documento BTW é aberto pela associação de arquivos do Windows. A automação espera o título do documento correto, maximiza a janela e usa os pontos calibrados. O Windows pode impedir a ativação automática; nesse caso, volte ao modelo correto dentro do tempo de espera. Se não houver correspondência, interrompe sem clicar.
-- Por produto: clique direto no nome → Ctrl+A → colagem do nome via clipboard (preserva acentos) → duplo clique no código → clique no campo → Ctrl+A → colagem do código → OK → Ctrl+P → quantidade → imprimir → espera da fila → aprovação física → próxima linha. No primeiro produto, há uma revisão visual antes do envio. Não use o teclado ou mouse durante os cliques automáticos.
-- Na aprovação, o aplicativo reaparece. Confira as etiquetas e clique **Aprovar**. O fluxo retorna ao modelo. **Pausar após lote** permite concluir o lote e impede o próximo; **Cancelar** impede novos envios, mas não cancela fisicamente os trabalhos já recebidos pela impressora. O canto superior esquerdo do monitor ativa o fail-safe do PyAutoGUI.
-- Faça o primeiro teste com um produto e uma única cópia. Verifique nome, código, impressora, quantidade e posicionamento. O aplicativo não lê o conteúdo interno dos campos do BarTender; a revisão é indispensável. A fila do Windows não comprova saída física. Não reenvie automaticamente um lote incerto. O histórico `impressoes.log` registra envios e aprovações; os status visuais são da sessão.
+- Para cada linha, confira o layout, nome e código. Confira também a impressora e a quantidade no diálogo antes de autorizar o envio. Não use teclado ou mouse durante a automação.
+- Após a fila, confira fisicamente todas as etiquetas. **Pausar após lote** aguarda essa aprovação antes de interromper o avanço. **Cancelar** impede novos envios e não retira trabalhos já recebidos pela impressora.
+- Consulte **Histórico** antes de retomar. O SQLite registra tentativas e identifica envios incertos. Consulte o [procedimento de reimpressão](docs/operacao.md#interrupções-e-reimpressão).
 
 ## Personalização e testes
 
