@@ -1,6 +1,6 @@
 # Lume Print Manager
 
-**Lume Print** é o nome curto do aplicativo. Esta branch prepara a versão **2.3.0** e o executável Windows `LumePrint.exe`. Consulte o [guia de operação e recuperação](docs/operacao.md), o [roteiro de homologação física](docs/homologacao.md) e o [registro de mudanças](CHANGELOG.md) antes de imprimir.
+**Lume Print** é o nome curto do aplicativo. A versão estável **2.3.0** (`LumePrint.exe` e checksum SHA-256) está disponível na aba *Releases*. Consulte o [guia de operação e recuperação](docs/operacao.md), o [roteiro de homologação física](docs/homologacao.md) e o [registro de mudanças](CHANGELOG.md) antes de imprimir.
 
 Consulte a [preparação para desenvolvimento paralelo](docs/preparacao.md) e o [registro de diagnóstico](docs/diagnosticos.md).
 
@@ -50,4 +50,8 @@ Ao terminar, feche a janela de impressão sem imprimir. Os perfis antigos são m
 
 `config.json`: `modelo_btw`, `modelo_calibrado`, `impressora` (nome exato no Windows), `pontos`, `fluxos`, `tempos` em segundos (inclusive `abrir_modelo`, padrão 40 segundos), `revisar_primeiro`. Confira o nome da impressora em `listar_impressoras.bat`. Os cliques usam pontos e geometria calibrados, não coordenadas fixas distribuídas. Recalibre ao mudar resolução, zoom, DPI, posição ou layout. `simular.bat` valida a planilha sem abrir BarTender ou imprimir. `imprimir.bat` oferece modo CLI; `calibrar.bat` calibra o perfil padrão após definir o modelo na interface.
 
-Módulos: `modelo.py` (seleção/abertura/identificação BTW), `automacao.py` (cliques/foco/fila), `calibracao.py`, `controle.py` (lotes/pausa/cancelamento/aprovação), `interface.py`, `editor.py`, `planilha.py`, `configuracao.py`. Testes: `python -m pytest -q` (pytest é dependência de desenvolvimento). A integração real com o BarTender e a impressora local deve ser validada no Windows.
+Módulos: `modelo.py` (seleção/abertura/identificação BTW), `automacao.py` (cliques/foco/fila), `calibracao.py`, `controle.py` (lotes/pausa/cancelamento/aprovação), `interface.py`, `editor.py`, `planilha.py`, `configuracao.py`. Testes: `python -m pytest -q` (pytest é dependência de desenvolvimento).
+
+## Licença
+
+Distribuído sob a licença **MIT** — consulte [LICENSE](LICENSE). A licença cobre exclusivamente o código do Lume Print Manager; o BarTender UltraLite e os drivers de impressora são softwares externos proprietários não redistribuídos neste repositório.
