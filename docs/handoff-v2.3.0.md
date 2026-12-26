@@ -143,5 +143,22 @@ Este documento registra checkpoints persistentes das etapas de finalização da 
   1. Ligar/conectar a impressora `ELGIN L42PRO FULL` (atualmente reportada como offline/`0x400`) com etiquetas carregadas.
   2. Salvar/fechar o documento aberto `Documento1.btw *` no BarTender para manter apenas a cópia operacional do teste.
   3. Autorizar explicitamente e validar fisicamente pelo menos 2 lotes consecutivos de uma planilha sintética (com código textual iniciando por `000` e quantidades distintas), confirmando o botão de confirmação entre os lotes e a leitura física das etiquetas.
-- **Próxima etapa**: Concluir `03` (Homologação física assistida pelo operador) e, após aprovação física, executar `06` (Integração final na `main` e publicação da release `v2.3.0`).
+## Checkpoint 05B — Correção de empacotamento descoberta na homologação física (`win32timezone`)
+
+- **Identificador da etapa**: `03` / `05` — Correção incremental durante homologação física
+- **Status**: Correção aplicada e testada (182 aprovados); aguardando recompilação e repetição da homologação física de 2 lotes
+- **Branch**: `fix/print-workflow-next-batch` (será integrada por fast-forward em `release/v2.3.0`)
+- **Worktree utilizada**: `Lume_fix_print_workflow_next_batch` -> `Lume_Automacao_BarTender`
+- **Commit base**: `042009d`
+- **Diagnóstico confirmado na estação**:
+  - Ao eliminar a espera prévia `apos_enviar`, o executável `LumePrint.exe` observou com sucesso o trabalho do 1º lote na fila Win32 via `win32print.EnumJobs`.
+  - No retorno do job pela extensão C `win32print.pyd`, `pywintypes314.dll` realiza `PyImport_ImportModule("win32timezone")` para construir o timestamp `Submitted`. Como `win32timezone` não estava nos `hiddenimports` do `LumePrint.spec`, o executável lançou `No module named 'win32timezone'` logo após o envio do 1º lote, marcando-o como `uncertain` (`Conferir envio`) e impedindo o avanço para `Aprovar saída física` e para o 2º lote.
+- **Alterações realizadas**:
+  - `LumePrint.spec`: inclusão de `'win32timezone'` em `hiddenimports`.
+  - `src/automacao.py`: importação de `win32timezone` junto a `win32print` quando `os.name == 'nt'` e o módulo real estiver ativo.
+  - `tests/test_regressao_lotes.py`: validação de presença de `win32timezone` em `LumePrint.spec`.
+  - `CHANGELOG.md` e `docs/handoff-v2.3.0.md`.
+- **Testes executados e resultados**:
+  - `python -m pytest -q`: `182 passed in 12.67s`.
+- **Próxima etapa**: Recompilar `dist/LumePrint.exe`, validar presença de `win32timezone` no `PYZ`, reabrir o aplicativo para o operador e concluir a homologação física de 2 lotes.
 

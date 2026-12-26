@@ -16,6 +16,7 @@ Todas as alterações relevantes do **Lume Print Manager** são registradas nest
 ### Corrigido
 
 - Remoção da espera síncrona `apos_enviar` dentro do passo `imprimir` antes do monitoramento da fila, evitando interrupção prematura após o primeiro lote em impressoras térmicas USB rápidas.
+- Inclusão explícita de `win32timezone` no empacotamento (`LumePrint.spec`) e carregamento em `src/automacao.py`, evitando `ModuleNotFoundError` em `win32print.EnumJobs` ao detectar trabalhos reais no executável.
 - Reorganização do empacotamento da interface Tkinter para garantir que a barra de ações e o botão de aprovação permaneçam visíveis na janela padrão (`1050x750`) e mínima (`900x650`).
 - Normalização do marcador de documento alterado (`*`) no título do BarTender entre edições consecutivas.
 - Proteção da edição direta do campo de nome exigindo foco no editor `RichEdit20W` e seleção integral do texto anterior.
