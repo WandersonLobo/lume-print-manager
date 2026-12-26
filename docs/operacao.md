@@ -25,14 +25,20 @@ Na CLI, --simular valida somente os dados. --revisar-antes e revisar_primeiro pe
 ## Interrupções e reimpressão
 
 - Use **Pausar após lote** e **Retomar** para parar entre linhas. Cancelar ou usar o fail-safe não desfaz envios ao driver. Um mutex global impede execuções simultâneas do Lume no mesmo Windows.
-- Abra **Histórico** com a execução parada. A consulta ou o início da execução recupera sending e awaiting_physical_confirmation como uncertain. Etapas anteriores interrompidas ficam cancelled. Falhas anteriores ao envio ficam failed. Horários em UTC.
+- Abra **Histórico** com a execução parada. A consulta ou o início da execução recupera opening_dialog, sending e awaiting_physical_confirmation como uncertain. Etapas anteriores interrompidas ficam cancelled. Falhas anteriores ao envio ficam failed. Horários em UTC.
 - Confira fila, impressora, material produzido e histórico. Se o resultado estiver indefinido, suspenda a operação. Para prosseguir, selecione só as linhas que faltam.
 - O controle compara caminho absoluto da planilha, aba, linha, nome, código, quantidade, caminho e assinatura do BTW e impressora. Trocar o modo de integração mantém o alerta. Mover arquivos, reordenar linhas ou alterar dados pode produzir nova identidade. Confira essas mudanças manualmente.
 - Em lote aprovado ou incerto, autorize **Reimprimir lote** apenas após verificar a necessidade. A nova tentativa referencia a anterior e exige todas as conferências. Nenhuma falha aciona reenvio automático.
 
+Se a abertura do diálogo não for confirmada após o comando, pode ter ocorrido envio direto. A operação também para se o trabalho desaparecer antes de ser observado. Investigue a saída física e a fila antes de qualquer nova tentativa. Feche manualmente um diálogo residual sem imprimir.
+
 ## Integração e build
 
 O modo hibrido requer src.integracao_dados e src.integracao_impressao. A ausência dos módulos interrompe a operação. No JSON, edicao.nome, edicao.codigo e impressao.modo aceitam calibrado ou uia dentro de integracao. Use somente seletores comprovados. Se a prévia estiver indisponível, interrompa e desmarque a opção para conferência manual em outra execução. A calibração existente captura o conjunto completo do perfil. A impressão exige pontos apenas nas operações calibradas.
+
+O ambiente de desenvolvimento Windows instala pywinauto==0.6.9. Em instalações Python com apenas requirements.txt, adicione essa dependência opcional para UIA, edição Win32 pelos adaptadores e prévia nativa. A prévia exige seletores UIA mesmo com impressão calibrada. Mantenha nome e código em calibrado até verificar cada campo individualmente.
+
+Em híbrido calibrado, compare o nome da cópia operacional exibido na autorização com o documento ativo, além da impressora e das cópias. Só depois da autorização individual e da recuperação do foco o Lume registra a conferência no motor. Em UIA, mantenha integracao.impressao.abertura_validada em false até comprovar que abrir o diálogo não envia etiquetas. O motor relê os controles antes de enviar. Uma falha encerra a execução sem mudar de adaptador. Consulte docs/integracao-dados.md e docs/integracao-impressao.md nas respectivas entregas para mapear os seletores.
 
 Em uma worktree limpa no Windows com Python e Tcl/Tk, execute em PowerShell.
 
