@@ -1,6 +1,7 @@
 """Consulta passiva do spooler do Windows, independente do adaptador gráfico."""
 import math
 import time
+from pathlib import PureWindowsPath
 from typing import Any
 
 
@@ -39,6 +40,8 @@ def _consultar(auto: Any, impressora: str) -> list[dict]:
             raise RuntimeError("Impressora pausada, offline ou com erro.")
         auto.checkpoint()
         trabalhos = spool.EnumJobs(handle, 0, 1000, 1)
+        if info.get("cJobs", 0) > 0 and not trabalhos:
+            raise RuntimeError("Trabalho detectado sem identificação entre consultas da fila.")
         for job in trabalhos:
             if job["Status"] & _ERROS_TRABALHO:
                 raise RuntimeError(f"Trabalho com erro, pausa ou remoção (status {job['Status']}).")
@@ -65,6 +68,7 @@ def _monitorar(auto: Any, quantidade: int, enviado_em: float) -> None:
     if quantidade < 1 or minimo < 0 or intervalo <= 0 or limite <= 0:
         raise ValueError("Quantidade ou tempos de fila inválidos.")
     prazo = enviado_em + max(limite, minimo + 5)
+    modelo = PureWindowsPath(auto.cfg.get("modelo_btw", "")).name.casefold()
     vistos: set[int] = set()
     while True:
         auto.checkpoint()
@@ -79,6 +83,10 @@ def _monitorar(auto: Any, quantidade: int, enviado_em: float) -> None:
         if agora >= prazo:
             raise PrazoFila("Tempo da fila esgotado. Confira o lote antes de reimprimir.")
         for job in trabalhos:
+            # O driver pode omitir o documento ou fornecer um nome genérico.
+            documento = PureWindowsPath(job.get("pDocument") or "").name.casefold()
+            if modelo and documento.endswith(".btw") and documento != modelo:
+                raise EnvioIncerto("A fila indica outro documento BTW.")
             identificador = job.get("JobId")
             if not identificador:
                 raise EnvioIncerto("Trabalho sem identificação na fila.")

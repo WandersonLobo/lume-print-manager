@@ -103,3 +103,17 @@ def test_cancelamento_antes_e_depois_do_envio(auto):
         fila.aguardar_fila(auto, 2, 10)
     assert isinstance(erro.value.__cause__, Cancelado)
     auto.spool.ClosePrinter.assert_called_once()
+
+
+def test_outro_documento_nao_e_atribuido_ao_lote(auto):
+    auto.cfg["modelo_btw"] = "Exemplo.btw"
+    auto.spool.EnumJobs.side_effect = [[dict(trabalho(), pDocument="Outro.btw")], [], []]
+    with pytest.raises(fila.EnvioIncerto, match="outro documento"):
+        fila.aguardar_fila(auto, 2, 10)
+
+
+def test_trabalho_some_entre_consultas(auto):
+    auto.spool.GetPrinter.return_value = {"Status": 0, "cJobs": 1}
+    with pytest.raises(fila.EnvioIncerto, match="entre consultas"):
+        fila.aguardar_fila(auto, 2, 10)
+    auto.spool.ClosePrinter.assert_called_once()
