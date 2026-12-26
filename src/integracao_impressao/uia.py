@@ -68,4 +68,9 @@ def controle(auto: Any, raiz: Any, nome: str, tipo: str) -> Any:
     alvo = buscar(auto, raiz, nome, tipo)
     if alvo is None or not alvo.is_enabled():
         raise RuntimeError(f"Controle indisponível para {nome}.")
+    if tipo == "Button":
+        seletores = auto.cfg["integracao"]["impressao"]["seletores"]
+        for outro in ("abrir_impressao", "imprimir", "cancelar", "abrir_previa", "fechar_previa"):
+            if outro != nome and outro in seletores and _corresponde(alvo, seletor(auto, outro, tipo)):
+                raise RuntimeError(f"Comandos ambíguos no mesmo botão: {nome} e {outro}.")
     return alvo

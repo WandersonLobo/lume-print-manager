@@ -1,4 +1,5 @@
 """Ciclo de uma tentativa de impressão no BarTender."""
+from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,6 +19,12 @@ def _modo(auto: Any) -> str:
     return modo
 
 
+def _perfil(auto: Any, modo: str) -> tuple:
+    if modo == "uia":
+        return (auto.cfg["integracao"]["impressao"],)
+    return auto.cfg["fluxos"], auto.cfg["pontos"]
+
+
 def _validar_perfil(auto: Any, modo: str) -> None:
     if modo == "calibrado":
         # O executor legado percorre TODOS os passos, inclusive cliques duplicados.
@@ -30,6 +37,14 @@ def _validar_perfil(auto: Any, modo: str) -> None:
                 raise ValueError(f"Fluxo calibrado inseguro para {nome}.")
             if nome == "abrir_impressao" and passos[0]["teclas"] != ["ctrl", "p"]:
                 raise ValueError("Atalho de abertura diferente da calibração prevista.")
+            if nome != "abrir_impressao":
+                ponto = "campo_quantidade" if nome == "quantidade" else "botao_imprimir"
+                if passos[0].get("ponto") != ponto:
+                    raise ValueError(f"Ponto de calibração incorreto para {nome}.")
+        campo = auto.cfg["pontos"]["campo_quantidade"]
+        botao = auto.cfg["pontos"]["botao_imprimir"]
+        if (campo["x"], campo["y"]) == (botao["x"], botao["y"]):
+            raise ValueError("Quantidade e impressão usam o mesmo ponto.")
         return
     perfil = auto.cfg["integracao"]["impressao"]
     if perfil.get("abertura_validada") is not True:
@@ -49,6 +64,7 @@ class Tentativa:
     modo: str
     impressora: str
     janela: tuple[int, str]
+    perfil: tuple
     quantidade: str = ""
     conferida: bool = False
 
@@ -56,6 +72,8 @@ class Tentativa:
         """Revalida o destino e o foco antes de cada alteração."""
         if self.modo != _modo(auto) or self.impressora != auto.cfg["impressora"]:
             raise RuntimeError("Modo ou impressora mudou durante a tentativa.")
+        if self.perfil != _perfil(auto, self.modo):
+            raise RuntimeError("Perfil de impressão alterado durante a tentativa.")
         if self.documento.ativa(auto) != self.janela:
             raise RuntimeError("O diálogo de impressão perdeu o foco ou mudou.")
 
@@ -81,6 +99,7 @@ class Tentativa:
 def _abrir(auto: Any) -> Tentativa:
     modo = _modo(auto)
     _validar_perfil(auto, modo)
+    perfil = deepcopy(_perfil(auto, modo))
     documento = Documento.capturar(auto)
     nome = auto.cfg["impressora"]
     if not nome.strip():
@@ -116,7 +135,7 @@ def _abrir(auto: Any) -> Tentativa:
         janela = aguardar(auto, identificar, "o diálogo de impressão")
     except Exception as erro:
         raise EnvioIncerto(f"Abertura não confirmada. Verifique se houve envio. {erro}") from erro
-    return Tentativa(documento, modo, nome, janela)
+    return Tentativa(documento, modo, nome, janela, perfil)
 
 
 def _preencher(auto: Any, tentativa: Tentativa, valor: str) -> None:
@@ -214,6 +233,9 @@ def _enviar(auto: Any, tentativa: Tentativa) -> None:
     tentativa.verificar(auto)
     try:
         enviar()
+        ativa = tentativa.documento.ativa(auto)
+        if ativa[0] != tentativa.documento.hwnd and ativa != tentativa.janela:
+            raise RuntimeError("Janela inesperada após o comando de impressão.")
     except Exception as erro:
         raise EnvioIncerto("Falha após iniciar o envio. Não reenvie automaticamente.") from erro
 

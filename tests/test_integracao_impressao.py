@@ -30,7 +30,10 @@ def elemento(tipo, nome, handle=None):
 def auto(monkeypatch):
     perfil = Path(__file__).resolve().parents[1] / "config.example.json"
     cfg = json.loads(perfil.read_text(encoding="utf-8"))
-    cfg.update(modelo_btw="A.btw", impressora="Virtual", pontos={"campo_quantidade": {"teste": 1}})
+    cfg.update(modelo_btw="A.btw", impressora="Virtual", pontos={
+        "campo_quantidade": {"x": 1, "y": 2},
+        "botao_imprimir": {"x": 3, "y": 4},
+    })
     seletores = {}
     cfg["integracao"] = dict(
         impressao=dict(modo="uia", seletores=seletores, abertura_validada=True),
@@ -259,3 +262,41 @@ def test_calibrado_rejeita_duplo_acionamento(auto):
     with pytest.raises(ValueError, match="inseguro"):
         preparar(auto)
     auto.executar_legado.assert_not_called()
+
+
+def test_calibrado_nao_clica_em_imprimir_para_preencher(auto):
+    del auto.cfg["integracao"]
+    auto.cfg["fluxos"]["quantidade"][0]["ponto"] = "botao_imprimir"
+    with pytest.raises(ValueError, match="Ponto"):
+        preparar(auto)
+    auto.executar_legado.assert_not_called()
+
+
+def test_alteracao_de_seletor_invalida_tentativa(auto):
+    preparar(auto)
+    auto.cfg["integracao"]["impressao"]["seletores"]["imprimir"]["auto_id"] = "cancelar"
+    with pytest.raises(RuntimeError, match="Perfil"):
+        executar_impressao(auto, "imprimir")
+    auto.cancelar.iface_invoke.Invoke.assert_not_called()
+
+
+def test_seletores_diferentes_mesmo_botao(auto):
+    auto.cfg["integracao"]["impressao"]["seletores"]["cancelar"] = {
+        "title": "imprimir", "control_type": "Button",
+    }
+    preparar(auto)
+    with pytest.raises(RuntimeError, match="mesmo botão"):
+        cancelar_dialogo(auto)
+    auto.imprimir.iface_invoke.Invoke.assert_not_called()
+
+
+def test_perda_de_foco_apos_envio_calibrado(auto):
+    del auto.cfg["integracao"]
+    preparar(auto)
+    aprovar(auto)
+    auto.executar_legado.side_effect = lambda *_: setattr(auto, "ativo", 77)
+    with pytest.raises(EnvioIncerto):
+        executar_impressao(auto, "imprimir")
+    with pytest.raises(RuntimeError, match="Sem tentativa"):
+        executar_impressao(auto, "imprimir")
+    assert auto.executar_legado.call_count == 3
