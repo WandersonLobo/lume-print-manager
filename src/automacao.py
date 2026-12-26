@@ -1,6 +1,8 @@
 """Execução de passos da interface com validação de foco e fila de impressão."""
 import re
 import time
+import ctypes
+from ctypes import wintypes
 from typing import Any
 from .configuracao import calibrados, integracao
 from .modelo import assinatura, copia_operacional, caminho_modelo, titulo_modelo, abrir_modelo
@@ -9,6 +11,40 @@ from .modelo import assinatura, copia_operacional, caminho_modelo, titulo_modelo
 def _titulo_sem_edicao(titulo: str) -> str:
     """Remove apenas o marcador de alteração do documento no título do BarTender."""
     return re.sub(r'\s*\*(?=\])', '', titulo).strip()
+
+
+class _Rect(ctypes.Structure):
+    _fields_ = [('left', wintypes.LONG), ('top', wintypes.LONG),
+                ('right', wintypes.LONG), ('bottom', wintypes.LONG)]
+
+
+class _GuiThreadInfo(ctypes.Structure):
+    _fields_ = [('cbSize', wintypes.DWORD), ('flags', wintypes.DWORD),
+                ('hwndActive', wintypes.HWND), ('hwndFocus', wintypes.HWND),
+                ('hwndCapture', wintypes.HWND), ('hwndMenuOwner', wintypes.HWND),
+                ('hwndMoveSize', wintypes.HWND), ('hwndCaret', wintypes.HWND),
+                ('rcCaret', _Rect)]
+
+
+def _exigir_editor_nome_selecionado(gui: Any, proc: Any, janela: int, ponto: dict) -> None:
+    """Impede colar no canvas quando o editor direto do nome perdeu o foco."""
+    thread, _ = proc.GetWindowThreadProcessId(janela)
+    info = _GuiThreadInfo()
+    info.cbSize = ctypes.sizeof(info)
+    if not ctypes.windll.user32.GetGUIThreadInfo(thread, ctypes.byref(info)) or not info.hwndFocus:
+        raise RuntimeError('Editor do nome sem foco. Nenhuma colagem realizada.')
+    editor = info.hwndFocus
+    if gui.GetClassName(editor) != 'RichEdit20W':
+        raise RuntimeError('Editor do nome sem foco. Nenhuma colagem realizada.')
+    esquerda, topo, direita, base = gui.GetWindowRect(editor)
+    if not (esquerda <= ponto['x'] < direita and topo <= ponto['y'] < base):
+        raise RuntimeError('Foco fora do campo do nome. Nenhuma colagem realizada.')
+    # EM_GETSEL: início e fim nos words inferior e superior do resultado.
+    selecao = gui.SendMessage(editor, 0x00B0, 0, 0)
+    inicio, fim = selecao & 0xffff, (selecao >> 16) & 0xffff
+    comprimento = gui.SendMessage(editor, 0x000E, 0, 0)  # WM_GETTEXTLENGTH
+    if comprimento < 1 or inicio != 0 or fim < comprimento:
+        raise RuntimeError('Texto original do nome não está selecionado. Nenhuma colagem realizada.')
 
 
 class Automacao:
@@ -217,8 +253,11 @@ class Automacao:
                 # Clipboard preserva acentos e zeros à esquerda.
                 self.verificar_foco(ultimo_ponto)
                 self.clip.copy(valor)
-                self.pg.hotkey('ctrl', 'a')
-                self.verificar_foco(ultimo_ponto)
+                if fluxo == 'nome' and ultimo_ponto == self.cfg['pontos'].get('campo_nome_direto'):
+                    _exigir_editor_nome_selecionado(self.gui, self.proc, self.hwnd, ultimo_ponto)
+                else:
+                    self.pg.hotkey('ctrl', 'a')
+                    self.verificar_foco(ultimo_ponto)
                 self.pg.hotkey('ctrl', 'v')
             elif acao == 'atalho':
                 self.pg.hotkey(*passo['teclas'])
