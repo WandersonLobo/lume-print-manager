@@ -93,6 +93,7 @@
     },
     "impressao": {
       "modo": "calibrado",
+      "abertura_validada": false,
       "seletores": {}
     },
     "previa": {

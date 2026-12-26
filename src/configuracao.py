@@ -53,7 +53,7 @@ def integracao(cfg: dict) -> dict:
     padrao = {
         'modo': 'legado',
         'edicao': {'nome': 'calibrado', 'codigo': 'calibrado', 'seletores': {}},
-        'impressao': {'modo': 'calibrado', 'seletores': {}},
+        'impressao': {'modo': 'calibrado', 'abertura_validada': False, 'seletores': {}},
         'previa': {'habilitada': True},
         'timeout_controle': 10,
     }
@@ -72,6 +72,8 @@ def integracao(cfg: dict) -> dict:
         if not isinstance(perfil[grupo]['seletores'], dict) or any(
                 perfil[grupo][k] not in ('calibrado', 'uia') for k in campos):
             raise ValueError(f'Estratégia ou seletores inválidos em {grupo}.')
+    if type(perfil['impressao']['abertura_validada']) is not bool:
+        raise ValueError('abertura_validada deve ser um booleano.')
     t = perfil['timeout_controle']
     if type(t) not in (int, float) or not math.isfinite(t) or t <= 0:
         raise ValueError('Tempo de controle inválido.')
