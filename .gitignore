@@ -298,3 +298,6 @@ id_rsa*
 id_ed25519*
 secrets.*
 credentials.*
+
+!/src/historico.py
+!/LumePrint.spec
