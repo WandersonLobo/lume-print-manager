@@ -117,3 +117,31 @@ Este documento registra checkpoints persistentes das etapas de finalização da 
 - **Bloqueios**: Nenhum para etapa 05 (empacotamento); publicação pública/estável segue condicionada à conclusão da etapa 03 (homologação física).
 - **Próxima etapa**: `05` — Empacotamento definitivo.
 
+## Checkpoint 05 — Empacotamento definitivo (candidato pré-homologação física)
+
+- **Identificador da etapa**: `05` — Empacotamento definitivo
+- **Status**: Concluída para build candidato da correção (validação física na estação ainda pendente na etapa 03)
+- **Branch**: `release/v2.3.0` / `fix/print-workflow-next-batch`
+- **Worktree utilizada**: `Lume_Automacao_BarTender` (`release/v2.3.0`)
+- **Commit base**: `97a2caf` (`release/v2.3.0`)
+- **HEAD atual**: `97a2caf` (antes deste registro de checkpoint)
+- **Arquivos modificados**: `docs/handoff-v2.3.0.md` (build `dist/LumePrint.exe` e `build/` ignorados pelo Git)
+- **Commits realizados**: `97a2caf` (`docs(release): update docs, changelog and security audit checkpoints`)
+- **Testes executados e resultados**:
+  - `python -m PyInstaller --clean --noconfirm LumePrint.spec`: sucesso (código 0), gerando `dist/LumePrint.exe` (`28.764.700` bytes).
+  - SHA-256 de `dist/LumePrint.exe`: `B118E24130AEDA0BD8F5AA5E273A5169F585731959FD49479DFA0D3353167CB1`.
+  - Inspeção do arquivo `PKG`/`PYZ.pyz`: todos os módulos `src.*` (incluindo `src.integracao_dados` e `src.integracao_impressao`), `tkinter`, `pywinauto` e `config.example.json` incluídos; zero arquivos privados (`.xlsx`, `.btw`, `.log`, `.sqlite3`, `config.json`, `local/`) empacotados.
+  - Smoke tests isolados em diretório temporário (sem `.venv` e com `LOCALAPPDATA` isolado):
+    - `LumePrint.exe --help`: saída 0.
+    - `LumePrint.exe --simular --inicio 2 --planilha <sintetica.xlsx>`: saída 0, 2 produtos / 3 etiquetas, zeros à esquerda preservados (`0000123`, `0000456`).
+    - `LumePrint.exe --listar-impressoras`: saída 0 (`Microsoft Print to PDF`, `ELGIN L42PRO FULL`).
+    - Inicialização da interface gráfica (`LumePrint.exe` sem argumentos): janela `Lume Print Manager | Gerenciador de etiquetas` aberta e encerrada com sucesso; perfil padrão criado automaticamente em `LOCALAPPDATA` isolado.
+- **Decisões técnicas**:
+  - Manter o mecanismo existente `LumePrint.spec` sem alterações.
+  - Não publicar release `v2.3.0` antes da conclusão da etapa 03 (homologação física).
+- **Bloqueios**: Para concluir a etapa 03 (homologação física) e liberar a etapa 06 (publicação):
+  1. Ligar/conectar a impressora `ELGIN L42PRO FULL` (atualmente reportada como offline/`0x400`) com etiquetas carregadas.
+  2. Salvar/fechar o documento aberto `Documento1.btw *` no BarTender para manter apenas a cópia operacional do teste.
+  3. Autorizar explicitamente e validar fisicamente pelo menos 2 lotes consecutivos de uma planilha sintética (com código textual iniciando por `000` e quantidades distintas), confirmando o botão de confirmação entre os lotes e a leitura física das etiquetas.
+- **Próxima etapa**: Concluir `03` (Homologação física assistida pelo operador) e, após aprovação física, executar `06` (Integração final na `main` e publicação da release `v2.3.0`).
+
