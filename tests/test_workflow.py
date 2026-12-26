@@ -183,8 +183,12 @@ def test_encaminhamento(ambiente, monkeypatch):
 def test_previa(ambiente):
     cfg, _, auto = ambiente
     integracao(cfg)['modo'] = 'hibrido'
-    auto.motor = Mock()
+    auto.motor = Mock(EnvioIncerto=RuntimeError)
+    auto.janela_ativa = Mock(return_value=(23, 42, 'Prévia'))
+    auto.retomar_janela = Mock()
+    auto.confirmar_conferencia = Mock()
     assert executar(ambiente)[0]
+    auto.retomar_janela.assert_called_once_with(23)
     auto.motor.abrir_previa.assert_called_once_with(auto)
     auto.motor.fechar_previa.assert_called_once_with(auto)
 
@@ -281,3 +285,158 @@ def test_erro_de_fila_apos_envio(ambiente):
     auto.aguardar_fila = Mock(side_effect=TimeoutError('fila'))
     assert not executar(ambiente)[0]
     assert auto.enviados == 1 and estados(banco)[0][0] == 'uncertain'
+
+
+class IncertoSimulado(RuntimeError):
+    pass
+
+
+class PrazoSimulado(IncertoSimulado, TimeoutError):
+    pass
+
+
+@pytest.fixture
+def hibrido(ambiente):
+    cfg, banco, auto = ambiente
+    perfil = integracao(cfg)
+    perfil['modo'] = 'hibrido'
+    perfil['previa']['habilitada'] = False
+    auto.cfg = dict(cfg, modelo_btw=str(banco.parent / 'Lume-copia.btw'))
+    auto.modelo = Path(auto.cfg['modelo_btw'])
+    auto.motor = Mock(EnvioIncerto=IncertoSimulado)
+    auto.confirmar_conferencia = Mock()
+    return ambiente
+
+
+def test_conferencia_por_lote(hibrido):
+    cfg, banco, auto = hibrido
+    sinais = controle.Controle()
+    ordem = []
+
+    def evento(tipo, valor):
+        if tipo == 'aprovacao':
+            etapa, msg = valor
+            if etapa == 'autorizar':
+                assert 'Lume-copia.btw' in msg and 'Fake' in msg
+            ordem.append(etapa)
+            sinais.aprovar.set()
+
+    def conferir(**dados):
+        assert estados(banco)[-1][0] == 'awaiting_authorization'
+        assert dados == dict(documento=str(auto.modelo), impressora='Fake', quantidade=auto.enviados + 1)
+        ordem.append('conferencia')
+
+    auto.confirmar_conferencia.side_effect = conferir
+    auto.revalidar = lambda _: ordem.append('foco')
+    original = auto.executar
+
+    def acionar(fluxo, valor=''):
+        if fluxo == 'imprimir':
+            assert estados(banco)[-1][0] == 'sending'
+            ordem.append('envio')
+        original(fluxo, valor)
+
+    auto.executar = acionar
+    lotes = [Produto(2, 'A', '001', 1), Produto(3, 'B', '002', 2)]
+    assert controle.imprimir(lotes, cfg, sinais, evento, lambda _: auto, banco=banco)
+    assert ordem == ['revisao', 'autorizar', 'foco', 'conferencia', 'envio', 'fisica'] * 2
+
+
+def test_cancelar_nao_confirma(hibrido):
+    _, _, auto = hibrido
+    assert not executar(hibrido, 'autorizar')[0]
+    auto.confirmar_conferencia.assert_not_called()
+    assert auto.enviados == 0
+
+
+def test_conferencia_recusada(hibrido):
+    _, banco, auto = hibrido
+    auto.confirmar_conferencia.side_effect = RuntimeError('documento divergente')
+    assert not executar(hibrido)[0]
+    assert estados(banco)[0][0] == 'failed' and auto.enviados == 0
+
+
+@pytest.mark.parametrize('erro', [IncertoSimulado, PrazoSimulado])
+def test_abertura_incerta(hibrido, erro):
+    cfg, banco, auto = hibrido
+    eventos = []
+    sinais = controle.Controle()
+
+    def emitir(tipo, valor):
+        eventos.append((tipo, valor))
+        if tipo == 'aprovacao':
+            sinais.aprovar.set()
+
+    def abrir(fluxo, valor=''):
+        if fluxo == 'abrir_impressao':
+            assert estados(banco)[0][0] == 'opening_dialog'
+            raise erro('abertura sem transição')
+        assert fluxo in ('nome', 'codigo')
+
+    auto.executar = abrir
+    lotes = [Produto(2, 'Café', '0001', 1), Produto(3, 'A', '002', 2)]
+    assert not controle.imprimir(lotes, cfg, sinais, emitir, lambda _: auto, banco=banco)
+    assert ('linha', (2, 'Conferir envio')) in eventos
+    assert 'pode ter sido enviado' in eventos[-1][1]
+    assert [r[0] for r in estados(banco)] == ['uncertain']
+    assert executar(hibrido, 'reimpressao') == (False, ['reimpressao'])
+    auto.confirmar_conferencia.assert_not_called()
+
+
+def test_uia_exige_abertura_validada(hibrido):
+    cfg, _, auto = hibrido
+    perfil = cfg['integracao']['impressao']
+    assert perfil['abertura_validada'] is False
+    perfil['modo'] = 'uia'
+    assert executar(hibrido) == (False, [])
+    assert auto.enviados == 0
+    perfil['abertura_validada'] = True
+    assert executar(hibrido)[0]
+    auto.confirmar_conferencia.assert_not_called()
+
+
+@pytest.mark.parametrize('valor', [1, 'false', None])
+def test_abertura_exige_booleano(valor):
+    with pytest.raises(ValueError, match='abertura_validada'):
+        integracao({'integracao': {'impressao': {'abertura_validada': valor}}})
+
+
+def test_auxiliar_do_motor(monkeypatch):
+    auto = Automacao.__new__(Automacao)
+    dialogo = Mock()
+    monkeypatch.setitem(sys.modules, 'src.integracao_impressao.dialogo', dialogo)
+    auto.confirmar_conferencia('copia.btw', 'Teste', 2)
+    dialogo.confirmar_conferencia.assert_called_once_with(
+        auto, documento='copia.btw', impressora='Teste', quantidade=2)
+
+
+def test_edicao_interrompe_antes_da_impressao(hibrido):
+    _, banco, auto = hibrido
+    auto.executar = Mock(side_effect=RuntimeError('edição divergente'))
+    assert executar(hibrido) == (False, [])
+    auto.executar.assert_called_once_with('nome', 'Café')
+    auto.confirmar_conferencia.assert_not_called()
+    assert estados(banco)[0][0] == 'failed'
+
+
+def test_legado_sem_trabalho_observado():
+    auto = Automacao.__new__(Automacao)
+    auto.motor = None
+    auto.checkpoint = Mock()
+    auto.pg = Mock()
+    auto.fila = Mock(return_value=[])
+    auto.tempos = dict(apos_enviar=0, segundos_por_etiqueta=0, limite_fila=10)
+    with pytest.raises(RuntimeError, match='não observado'):
+        auto.aguardar_fila(1, 0)
+
+
+def test_abertura_legada_interrompida(ambiente):
+    _, banco, auto = ambiente
+
+    def falha(fluxo, valor=''):
+        if fluxo == 'abrir_impressao':
+            raise RuntimeError('janela inesperada')
+    auto.executar = falha
+    assert not executar(ambiente)[0]
+    assert estados(banco)[0][0] == 'uncertain'
+    assert auto.enviados == 0

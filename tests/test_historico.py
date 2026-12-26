@@ -9,7 +9,7 @@ from src.planilha import Produto
 
 @pytest.mark.parametrize('status, esperado', [
     ('pending', 'cancelled'), ('preparing', 'cancelled'),
-    ('awaiting_authorization', 'cancelled'), ('sending', 'uncertain'),
+    ('awaiting_authorization', 'cancelled'), ('opening_dialog', 'uncertain'), ('sending', 'uncertain'),
     ('awaiting_physical_confirmation', 'uncertain'), ('approved', 'approved')])
 def test_recuperar(tmp_path, status, esperado):
     banco = tmp_path / 'db'

@@ -23,7 +23,10 @@ def perfil_fake(tmp_path):
 class AutoFake:
     def preparar_validacao(self):return 1
     def revalidar(self, estado):assert estado == 1
-    def __init__(self,cfg):self.enviados=0
+    def __init__(self, cfg):
+        self.enviados = 0
+        self.cfg = cfg
+        self.modelo = cfg.get('modelo_btw', '')
     def exigir_fila_vazia(self):pass
     def armar(self):pass
     def abrir_documento(self):pass

@@ -1,6 +1,5 @@
 """Execução de passos da interface com validação de foco e fila de impressão."""
 import time
-import logging
 from typing import Any
 from .configuracao import calibrados, integracao
 from .modelo import assinatura, copia_operacional, caminho_modelo, titulo_modelo, abrir_modelo
@@ -49,7 +48,7 @@ class Automacao:
                         and fluxo == 'quantidade'):
                     raise ValueError('Ação de envio antes da autorização. Confira o perfil.')
         if 'imprimir' in fluxos:
-            final = cfg['fluxos']['imprimir']
+            final = [p for p in cfg['fluxos']['imprimir'] if p['acao'] != 'esperar']
             if len(final) != 1 or final[0]['acao'] != 'clique' or final[0].get('ponto') != 'botao_imprimir':
                 raise ValueError('Configure um único clique final em Imprimir.')
         if cfg.get('resolucao_calibrada') != list(pg.size()):
@@ -141,9 +140,11 @@ class Automacao:
         self.gui.EnumChildWindows(hwnd, observar, None)
         return hwnd, pid, titulo, tuple(self.gui.GetWindowRect(hwnd)), tuple(sorted(campos))
 
-    def revalidar(self, estado: tuple) -> None:
-        """Exige o mesmo diálogo após a intervenção humana."""
-        hwnd = estado[0]
+    def retomar_janela(self, hwnd: int) -> None:
+        """Retoma somente a janela apresentada para revisão humana."""
+        self.checkpoint()
+        if not hwnd or self.proc.GetWindowThreadProcessId(hwnd)[1] != self.pid:
+            raise RuntimeError('Janela conferida indisponível ou de outro processo.')
         if self.gui.GetForegroundWindow() != hwnd:
             try:
                 self.gui.SetForegroundWindow(hwnd)
@@ -152,6 +153,18 @@ class Automacao:
         prazo = time.monotonic() + self.tempos['retorno_ao_programa']
         while self.gui.GetForegroundWindow() != hwnd and time.monotonic() < prazo:
             self.esperar(.1)
+        if self.gui.GetForegroundWindow() != hwnd:
+            raise RuntimeError('Não foi possível retomar a janela conferida.')
+        self.verificar_foco()
+
+    def confirmar_conferencia(self, documento: str, impressora: str, quantidade: int) -> None:
+        """Entrega ao motor os dados exibidos na autorização desta tentativa."""
+        from .integracao_impressao.dialogo import confirmar_conferencia
+        confirmar_conferencia(self, documento=documento, impressora=impressora, quantidade=quantidade)
+
+    def revalidar(self, estado: tuple) -> None:
+        """Exige o mesmo diálogo após a intervenção humana."""
+        self.retomar_janela(estado[0])
         titulo = self.gui.GetWindowText(self.hwnd).replace('*', '').strip()
         if (self.preparar_validacao() != estado or titulo != self.titulo_documento
                 or assinatura(self.original) != self.digest or assinatura(self.modelo) != self.digest):
@@ -166,7 +179,11 @@ class Automacao:
                 raise RuntimeError('Preparação alterada antes do clique final.')
             self._dialogo = None
         if self.motor is None:
-            return self.executar_legado(fluxo, valor)
+            self.executar_legado(fluxo, valor)
+            if fluxo == 'abrir_impressao':
+                self.verificar_foco(self.cfg['pontos']['campo_quantidade'])
+                self.preparar_validacao()
+            return
         if fluxo in ('nome', 'codigo'):
             return self.dados.executar_dados(self, fluxo, valor)
         if fluxo not in ('abrir_impressao', 'quantidade', 'imprimir'):
@@ -238,7 +255,7 @@ class Automacao:
             agora = time.monotonic()
             if not trabalhos and agora - enviado_em >= minimo:
                 if not vistos:
-                    logging.warning('Trabalho não observado na fila (pode ter sido despachado rapidamente). Conferência física obrigatória.')
+                    raise RuntimeError('Trabalho não observado na fila. Interrompa e confira a saída física.')
                 return
             if agora >= prazo:
                 raise TimeoutError('A fila não terminou no prazo. Não reenvie automaticamente; confira a impressora.')

@@ -52,10 +52,10 @@ def historico(caminho: Path | None = None) -> Iterator[sqlite3.Connection]:
                 inicio TEXT DEFAULT CURRENT_TIMESTAMP, atualizado TEXT DEFAULT CURRENT_TIMESTAMP,
                 status TEXT DEFAULT 'pending', erro TEXT)""")
             db.execute("""UPDATE tentativas SET status=CASE WHEN status IN
-                ('sending','awaiting_physical_confirmation') THEN 'uncertain' ELSE 'cancelled' END,
+                ('opening_dialog','sending','awaiting_physical_confirmation') THEN 'uncertain' ELSE 'cancelled' END,
                 erro='Execução interrompida', atualizado=CURRENT_TIMESTAMP
                 WHERE status IN ('pending','preparing','awaiting_authorization',
-                                 'sending','awaiting_physical_confirmation')""")
+                                 'opening_dialog','sending','awaiting_physical_confirmation')""")
         yield db
     finally:
         db.close()

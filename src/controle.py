@@ -65,9 +65,13 @@ def revisar(auto, perfil: dict, controle: Controle, emitir: Callable, resumo: st
     nativa = motor is not None and perfil['previa']['habilitada']
     if nativa and motor.abrir_previa(auto) is False:
         raise RuntimeError('Prévia indisponível. Configure conferência manual antes de reiniciar.')
+    if nativa:
+        janela = auto.janela_ativa()[0]
     controle.aguardar_aprovacao(emitir, 'revisao',
         ('Prévia nativa' if nativa else 'Conferência manual') +
         f' — confira layout, recursos, nome e código. {resumo}')
+    if nativa:
+        auto.retomar_janela(janela)
     if nativa and motor.fechar_previa(auto) is False:
         raise RuntimeError('Não foi possível fechar a prévia.')
     auto.armar()
@@ -91,6 +95,10 @@ def imprimir(produtos: Iterable[Produto], cfg: dict, controle: Controle, emitir:
         cfg = deepcopy(cfg)
         lotes = snapshot(produtos, cfg['max_copias_por_produto'])
         perfil = integracao(cfg)
+        hibrido = perfil['modo'] == 'hibrido'
+        impressao = perfil['impressao']
+        if hibrido and impressao['modo'] == 'uia' and not impressao['abertura_validada']:
+            raise ValueError('Impressão UIA bloqueada. Valide a abertura sem envio antes de habilitá-la.')
         planilha = str(Path(cfg['planilha']).resolve()).casefold() + '|' + cfg['aba']
         impressora = cfg['impressora'] = cfg['impressora'].strip()
         if not impressora:
@@ -107,6 +115,7 @@ def imprimir(produtos: Iterable[Produto], cfg: dict, controle: Controle, emitir:
             auto = criar_auto(deepcopy(cfg))
             if assinatura(modelo) != digest:
                 raise RuntimeError('Modelo alterado durante a preparação.')
+            incertos = (auto.motor.EnvioIncerto,) if hibrido else ()
             auto.checkpoint = controle.checar
             auto.esperar = controle.esperar
             for i, p in enumerate(lotes):
@@ -131,14 +140,31 @@ def imprimir(produtos: Iterable[Produto], cfg: dict, controle: Controle, emitir:
                     auto.executar('nome', p.nome)
                     auto.executar('codigo', p.codigo)
                     revisar(auto, perfil, controle, emitir, resumo)
-                    auto.executar('abrir_impressao')
+                    controle.checar()
+                    # Uma interrupção durante Ctrl+P pode ocultar um envio direto.
+                    registrar(db, tentativa, 'opening_dialog')
+                    try:
+                        auto.executar('abrir_impressao')
+                    except (Exception, KeyboardInterrupt) as erro:
+                        # No legado a abertura não tem exceção tipada. Ctrl+C
+                        # também pode interromper o motor no meio da transição.
+                        enviado = not hibrido or isinstance(erro, KeyboardInterrupt)
+                        raise
+                    registrar(db, tentativa, 'preparing')
                     auto.executar('quantidade', str(p.quantidade))
                     estado = auto.preparar_validacao()
+                    documento = str(auto.modelo)
+                    if hibrido and documento != auto.cfg['modelo_btw']:
+                        raise RuntimeError('A cópia operacional diverge do documento do motor.')
                     registrar(db, tentativa, 'awaiting_authorization')
                     controle.aguardar_aprovacao(emitir, 'autorizar',
-                        f'Confira no diálogo a impressora e a quantidade. Confirme os dados sem editar. '
-                        f'Autorizar envio de {modelo.name}? {resumo}')
+                        f'Confira o documento {Path(documento).name} (modelo {modelo.name}), '
+                        f'a impressora e a quantidade no diálogo. Autorizar envio? {resumo}')
                     auto.revalidar(estado)
+                    controle.checar()
+                    if hibrido and impressao['modo'] == 'calibrado':
+                        auto.confirmar_conferencia(documento=documento, impressora=impressora,
+                                                   quantidade=p.quantidade)
                     auto.exigir_fila_vazia()
                     if assinatura(modelo) != digest or auto.preparar_validacao() != estado:
                         raise RuntimeError('Diálogo alterado durante a consulta à fila.')
@@ -156,6 +182,11 @@ def imprimir(produtos: Iterable[Produto], cfg: dict, controle: Controle, emitir:
                         f'Confira fisicamente todas as etiquetas antes de aprovar. {resumo}')
                     registrar(db, tentativa, 'approved')
                     enviado = False
+                except incertos as exc:
+                    # Inclui timeout do spooler e falha de transição na abertura.
+                    enviado = True
+                    registrar(db, tentativa, 'uncertain', str(exc))
+                    raise
                 except (Exception, KeyboardInterrupt) as exc:
                     status = 'cancelled' if isinstance(exc, (Cancelado, KeyboardInterrupt)) else 'failed'
                     registrar(db, tentativa, 'uncertain' if enviado else status, str(exc))
