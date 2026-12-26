@@ -1,8 +1,14 @@
 """Execução de passos da interface com validação de foco e fila de impressão."""
+import re
 import time
 from typing import Any
 from .configuracao import calibrados, integracao
 from .modelo import assinatura, copia_operacional, caminho_modelo, titulo_modelo, abrir_modelo
+
+
+def _titulo_sem_edicao(titulo: str) -> str:
+    """Remove apenas o marcador de alteração do documento no título do BarTender."""
+    return re.sub(r'\s*\*(?=\])', '', titulo).strip()
 
 
 class Automacao:
@@ -100,7 +106,7 @@ class Automacao:
             hwnd, pid, titulo = self.janela_ativa()
             if (titulo_modelo(titulo, self.modelo, self.cfg['titulo_principal'])
                     and (self.hwnd is None or (hwnd == self.hwnd and pid == self.pid))):
-                titulo_limpo = titulo.replace('*', '').strip()
+                titulo_limpo = _titulo_sem_edicao(titulo)
                 if self.titulo_documento is not None and titulo_limpo != self.titulo_documento:
                     raise RuntimeError('O documento ativo mudou. Reinicie após conferir o modelo.')
                 self.titulo_documento = titulo_limpo
@@ -113,7 +119,7 @@ class Automacao:
     def verificar_foco(self, ponto: dict | None = None) -> None:
         self.checkpoint()
         hwnd, pid, titulo = self.janela_ativa()
-        if hwnd == self.hwnd and titulo.replace("*", "").strip() != self.titulo_documento:
+        if hwnd == self.hwnd and _titulo_sem_edicao(titulo) != self.titulo_documento:
             raise RuntimeError("O documento ativo mudou.")
         if pid != self.pid:
             raise RuntimeError(f'Foco saiu do BarTender: {titulo!r}. Automação interrompida.')
@@ -122,7 +128,7 @@ class Automacao:
                 raise RuntimeError('A posição ou o tamanho da janela mudou. Recalibre.')
             if ponto['principal'] and hwnd != self.hwnd:
                 raise RuntimeError('Esperava a tela principal do BarTender.')
-            if not ponto['principal'] and titulo.replace('*', '').strip() != ponto['titulo']:
+            if not ponto['principal'] and _titulo_sem_edicao(titulo) != ponto['titulo']:
                 raise RuntimeError(f'Janela inesperada: {titulo!r}; esperada: {ponto["titulo"]!r}.')
 
     def preparar_validacao(self) -> tuple:
@@ -165,7 +171,7 @@ class Automacao:
     def revalidar(self, estado: tuple) -> None:
         """Exige o mesmo diálogo após a intervenção humana."""
         self.retomar_janela(estado[0])
-        titulo = self.gui.GetWindowText(self.hwnd).replace('*', '').strip()
+        titulo = _titulo_sem_edicao(self.gui.GetWindowText(self.hwnd))
         if (self.preparar_validacao() != estado or titulo != self.titulo_documento
                 or assinatura(self.original) != self.digest or assinatura(self.modelo) != self.digest):
             raise RuntimeError('Documento ou preparação alterada. Envio bloqueado.')
