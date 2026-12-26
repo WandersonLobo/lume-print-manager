@@ -2,7 +2,7 @@
 
 Todas as alterações relevantes do **Lume Print Manager** são registradas neste arquivo.
 
-## [2.3.0] - Em preparação (pendente de homologação física final)
+## [2.3.0] - 2026-12-26
 
 ### Adicionado
 

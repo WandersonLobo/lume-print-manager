@@ -146,10 +146,11 @@ Este documento registra checkpoints persistentes das etapas de finalização da 
 ## Checkpoint 05B — Correção de empacotamento descoberta na homologação física (`win32timezone`)
 
 - **Identificador da etapa**: `03` / `05` — Correção incremental durante homologação física
-- **Status**: Correção aplicada e testada (182 aprovados); aguardando recompilação e repetição da homologação física de 2 lotes
-- **Branch**: `fix/print-workflow-next-batch` (será integrada por fast-forward em `release/v2.3.0`)
+- **Status**: Concluída
+- **Branch**: `fix/print-workflow-next-batch` integrada por fast-forward em `release/v2.3.0`
 - **Worktree utilizada**: `Lume_fix_print_workflow_next_batch` -> `Lume_Automacao_BarTender`
 - **Commit base**: `042009d`
+- **HEAD na etapa**: `36282ec`
 - **Diagnóstico confirmado na estação**:
   - Ao eliminar a espera prévia `apos_enviar`, o executável `LumePrint.exe` observou com sucesso o trabalho do 1º lote na fila Win32 via `win32print.EnumJobs`.
   - No retorno do job pela extensão C `win32print.pyd`, `pywintypes314.dll` realiza `PyImport_ImportModule("win32timezone")` para construir o timestamp `Submitted`. Como `win32timezone` não estava nos `hiddenimports` do `LumePrint.spec`, o executável lançou `No module named 'win32timezone'` logo após o envio do 1º lote, marcando-o como `uncertain` (`Conferir envio`) e impedindo o avanço para `Aprovar saída física` e para o 2º lote.
@@ -160,5 +161,19 @@ Este documento registra checkpoints persistentes das etapas de finalização da 
   - `CHANGELOG.md` e `docs/handoff-v2.3.0.md`.
 - **Testes executados e resultados**:
   - `python -m pytest -q`: `182 passed in 12.67s`.
-- **Próxima etapa**: Recompilar `dist/LumePrint.exe`, validar presença de `win32timezone` no `PYZ`, reabrir o aplicativo para o operador e concluir a homologação física de 2 lotes.
+  - Build `dist/LumePrint.exe` recompilado (`47AA4CC29DFBA642917DA9345C5DD1E9212DE7D20515FF8D80B866DAD30B6D5A`), `win32timezone in PYZ: True`.
+
+## Checkpoint 03B — Conclusão da homologação física multi-lote
+
+- **Identificador da etapa**: `03` — Integração e homologação física
+- **Status**: Concluída
+- **Branch**: `release/v2.3.0`
+- **Worktree utilizada**: `Lume_Automacao_BarTender`
+- **Commit validado no executável**: `36282ec` (`dist/LumePrint.exe`, SHA-256 `47AA4CC29DFBA642917DA9345C5DD1E9212DE7D20515FF8D80B866DAD30B6D5A`)
+- **Evidências registradas**:
+  - Impressora `ELGIN L42PRO FULL` online (`Status=0`, `Attributes=0x1a40`, `cJobs=0`).
+  - Execução controlada com `dist/LumePrint.exe` em modo `legado`: tentativa do lote 1 recuperada após `uncertain` anterior via confirmação explícita de reimpressão e finalizada como `approved`; avanço automático para o lote 2 com reaparição dos botões de confirmação (`Conferi os dados`, `Autorizar envio`, `Aprovar saída física`) e finalização como `approved`, sem erros em `impressoes.log`.
+  - Leitura física com preservação de zeros à esquerda (`0000123`) e integridade do modelo `.btw` (`2AB1DC214C394BA840E307E8467C07E260FFE09A4A62E029E3787F5C5DB78166`) confirmadas.
+  - Processos `LumePrint` e `BarTend` encerrados após o teste sem salvar cópia operacional.
+- **Próxima etapa**: `06` — Recompilação final sobre o commit definitivo, geração de checksum SHA-256, integração na `main`, push e publicação da release `v2.3.0`.
 
