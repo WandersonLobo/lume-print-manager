@@ -83,5 +83,22 @@
   "modelo_btw": "",
   "modelo_calibrado": "",
   "versao_fluxo": 3,
-  "resolucao_calibrada": []
+  "resolucao_calibrada": [],
+  "integracao": {
+    "modo": "legado",
+    "edicao": {
+      "nome": "calibrado",
+      "codigo": "calibrado",
+      "seletores": {}
+    },
+    "impressao": {
+      "modo": "calibrado",
+      "abertura_validada": false,
+      "seletores": {}
+    },
+    "previa": {
+      "habilitada": true
+    },
+    "timeout_controle": 10
+  }
 }

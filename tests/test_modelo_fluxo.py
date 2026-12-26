@@ -4,7 +4,7 @@ from src.modelo import titulo_modelo, caminho_modelo
 from src.configuracao import carregar
 from src.controle import Controle, imprimir
 from src.planilha import Produto
-from test_editor_controle import AutoFake, CFG
+from test_editor_controle import AutoFake, perfil_fake
 
 
 def test_titulo_modelo(tmp_path):
@@ -26,7 +26,7 @@ def test_migracao_fluxo(tmp_path):
     assert atual['fluxos']['nome'][0]['ponto']=='campo_nome_direto'
 
 
-def test_ordem_dos_lotes():
+def test_ordem_dos_lotes(tmp_path):
     chamadas=[]
     class Auto(AutoFake):
         def abrir_documento(self):chamadas.append('abrir')
@@ -34,6 +34,6 @@ def test_ordem_dos_lotes():
         def aguardar_fila(self,*args):chamadas.append('fila')
     controle=Controle()
     def emitir(t,v):
-        if t=='aprovacao':chamadas.append('aprovar');controle.aprovar.set()
-    imprimir([Produto(2,'A','0001',2),Produto(3,'B','0002',3)],CFG,controle,emitir,Auto)
-    assert chamadas==['abrir',('nome','A'),('codigo','0001'),('abrir_impressao',''),('quantidade','2'),('imprimir',''),'fila','aprovar',('nome','B'),('codigo','0002'),('abrir_impressao',''),('quantidade','3'),('imprimir',''),'fila','aprovar']
+        if t=='aprovacao':chamadas.append(v[0]);controle.aprovar.set()
+    imprimir([Produto(2,'A','0001',2),Produto(3,'B','0002',3)],perfil_fake(tmp_path),controle,emitir,Auto,banco=tmp_path/'db')
+    assert chamadas==['abrir',('nome','A'),('codigo','0001'),'revisao',('abrir_impressao',''),('quantidade','2'),'autorizar',('imprimir',''),'fila','fisica',('nome','B'),('codigo','0002'),'revisao',('abrir_impressao',''),('quantidade','3'),'autorizar',('imprimir',''),'fila','fisica']

@@ -2,12 +2,11 @@
 import argparse
 import logging
 import sys
-import time
 from pathlib import Path
-from src.configuracao import carregar
+from src.configuracao import carregar, base_aplicativo, preparar_perfil
 from src.planilha import ler_produtos
 
-BASE = Path(__file__).resolve().parent
+BASE = base_aplicativo()
 
 
 def argumentos() -> argparse.Namespace:
@@ -31,11 +30,16 @@ def confirmar(pergunta: str, palavra: str = 'SIM') -> bool:
 
 
 def main() -> int:
+    if getattr(sys, 'frozen', False) and len(sys.argv) == 1:
+        from src.interface import main as interface
+        interface()
+        return 0
     args = argumentos()
+    if args.config == BASE / 'config.json':
+        preparar_perfil(BASE)
+    BASE.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(filename=BASE / 'impressoes.log', encoding='utf-8', level=logging.INFO,
                         format='%(asctime)s | %(levelname)s | %(message)s')
-    linha_atual = None
-    enviado = False
     try:
         cfg = carregar(args.config)
         if args.listar_impressoras:
@@ -44,8 +48,10 @@ def main() -> int:
                 print(p[2])
             return 0
         if args.calibrar:
-            from src.calibracao import calibrar
-            calibrar(cfg, args.config)
+            from src.modelo import calibrar_copia
+            from src.historico import exclusividade
+            with exclusividade():
+                calibrar_copia(cfg, args.config)
             return 0
         inicio = args.inicio if args.inicio is not None else int(input('Linha inicial (Enter = 2): ').strip() or '2')
         fim_texto = input('Linha final (Enter = até a primeira vazia): ').strip() if args.fim is None and args.inicio is None else ''
@@ -59,45 +65,28 @@ def main() -> int:
             return 0
         if not confirmar(f'Confirme o modelo .btw correto e a impressora {cfg["impressora"]}. A execução enviará impressões reais.', 'INICIAR'):
             return 0
-        from src.automacao import Automacao
-        auto = Automacao(cfg)
-        auto.exigir_fila_vazia()
-        auto.abrir_documento()
-        for i, p in enumerate(produtos):
-            linha_atual, enviado = p.linha, False
-            print(f'\n>>> Linha {p.linha}: {p.nome} | {p.codigo} | {p.quantidade}', flush=True)
-            auto.exigir_fila_vazia()
-            auto.armar()
-            auto.executar('nome', p.nome)
-            auto.executar('codigo', p.codigo)
-            if args.revisar_antes or (i == 0 and cfg.get('revisar_primeiro', True)):
-                if not confirmar('Confira o nome e o código na tela do BarTender (volte ao terminal para responder).', 'REVISADO'):
-                    logging.info('Linha %s cancelada antes de enviar.', p.linha)
-                    return 0
-                auto.armar()
-            auto.executar('abrir_impressao')
-            auto.executar('quantidade', str(p.quantidade))
-            auto.exigir_fila_vazia()
-            # Registrar antes do clique: qualquer exceção a partir daqui é envio incerto.
-            logging.info('ENVIO INICIADO | linha=%s | codigo=%s | quantidade=%s', p.linha, p.codigo, p.quantidade)
-            enviado = True
-            enviado_em = time.monotonic()
-            auto.executar('imprimir')
-            auto.aguardar_fila(p.quantidade, enviado_em)
-            print('\nFila liberada. Confira fisicamente se todas as etiquetas saíram corretas.', flush=True)
-            if not confirmar(f'Linha {p.linha}: foram impressas corretamente {p.quantidade} etiqueta(s)?', 'APROVAR'):
-                logging.warning('NÃO APROVADO | linha=%s | codigo=%s', p.linha, p.codigo)
-                print(f'Interrompido na linha {p.linha}. Confira o que já saiu antes de retomar.')
-                return 0
-            logging.info('APROVADO | linha=%s | codigo=%s | quantidade=%s', p.linha, p.codigo, p.quantidade)
-            enviado = False
-        print('\nTodas as linhas selecionadas foram aprovadas.')
-        return 0
-    except (Exception, KeyboardInterrupt) as e:
-        logging.exception('INTERROMPIDO | linha=%s | envio_possivel=%s', linha_atual, enviado)
-        print(f'\nInterrompido: {e}', file=sys.stderr)
-        if linha_atual is not None:
-            print(f'Confira a linha {linha_atual}. ' + ('Pode ter sido enviada; não reimprima sem verificar.' if enviado else 'Nenhum envio iniciado pelo script nesta linha.'))
+        from src.controle import Controle, imprimir
+        controle = Controle()
+        from src.modelo import vincular_perfil
+        vincular_perfil(cfg, args.config)
+        cfg['planilha'] = str(planilha.resolve())
+        palavras = {'reimpressao': 'REIMPRIMIR', 'revisao': 'REVISADO',
+                    'autorizar': 'ENVIAR', 'fisica': 'APROVAR'}
+
+        def emitir(tipo: str, valor) -> None:
+            if tipo == 'aprovacao':
+                etapa, mensagem = valor
+                if confirmar(mensagem, palavras[etapa]):
+                    controle.aprovar.set()
+                else:
+                    controle.cancelar.set()
+            else:
+                print(valor, flush=True)
+
+        return 0 if imprimir(produtos, cfg, controle, emitir) else 1
+    except (Exception, KeyboardInterrupt) as exc:
+        logging.exception('INTERROMPIDO')
+        print(f'Interrompido: {exc}', file=sys.stderr)
         return 1
 
 

@@ -1,5 +1,6 @@
 """Interface Tkinter; operações de impressão ficam em uma thread dedicada."""
 import logging
+import os
 import queue
 import threading
 import subprocess
@@ -8,7 +9,9 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from .configuracao import carregar, salvar as salvar_config
-from .modelo import caminho_modelo, abrir_modelo
+from .modelo import caminho_modelo, abrir_modelo, assinatura, copia_operacional, vincular_perfil
+from .configuracao import base_aplicativo, preparar_perfil, calibrados
+from .historico import consultar, exclusividade
 from .editor import EditorPlanilha
 from .planilha import ler_produtos
 from .controle import Controle, imprimir
@@ -19,7 +22,11 @@ class Aplicativo:
         self.root, self.base = root, base
         self.config_path = base / 'config.json'
         self.cfg = carregar(self.config_path)
-        self.editor = EditorPlanilha(self.config_path.parent / self.cfg['planilha'], self.cfg)
+        self.editor = None
+        self.ocupacao = False
+        self.modo = tk.StringVar()
+        self.impressora = tk.StringVar()
+        self.previa = tk.BooleanVar()
         self.eventos = queue.Queue()
         self.controle = None
         self.worker = None
@@ -33,8 +40,8 @@ class Aplicativo:
         self.resumo = tk.StringVar()
         self.modelo_info = tk.StringVar()
         self.root.title('Lume Print Manager | Gerenciador de etiquetas')
-        self.root.geometry('1000x650')
-        self.root.minsize(780, 510)
+        self.root.geometry('1050x750')
+        self.root.minsize(900, 650)
         style = ttk.Style(root)
         if 'clam' in style.theme_names(): style.theme_use('clam')
         style.configure('Treeview', rowheight=30, font=('Segoe UI', 10))
@@ -44,6 +51,19 @@ class Aplicativo:
         self.atualizar()
         root.protocol('WM_DELETE_WINDOW', self.fechar)
         root.after(100, self.processar_eventos)
+        caminho = self.config_path.parent / self.cfg['planilha']
+        if caminho.is_file():
+            self.carregar_excel(caminho)
+        else:
+            self.status.set('Abra uma planilha Excel para começar.')
+        def listar():
+            try:
+                import win32print as spool
+                nomes = [p[2] for p in spool.EnumPrinters(spool.PRINTER_ENUM_LOCAL | spool.PRINTER_ENUM_CONNECTIONS)]
+                self.eventos.put(('impressoras', nomes))
+            except Exception:
+                logging.exception('Falha ao listar impressoras')
+        threading.Thread(target=listar, daemon=True).start()
 
     def montar(self):
         principal = ttk.Frame(self.root, padding=20)
@@ -57,9 +77,21 @@ class Aplicativo:
             b=ttk.Button(arquivo,text=texto,command=acao); b.pack(side='left',padx=(0,5)); self.editar_botoes.append(b)
         ttk.Label(principal,textvariable=self.arquivo,wraplength=900).pack(anchor='w',pady=8)
         modelos = ttk.Frame(principal); modelos.pack(fill='x',pady=(0,8))
-        for texto, acao in [('Selecionar modelo BTW',self.selecionar_modelo),('Abrir modelo',self.abrir_btw),('Calibrar modelo',self.calibrar_modelo)]:
+        for texto, acao in [('Selecionar modelo BTW',self.selecionar_modelo),('Abrir modelo',self.abrir_btw),('Calibrar modelo',self.calibrar_modelo),('Histórico',self.historico)]:
             b = ttk.Button(modelos,text=texto,command=acao); b.pack(side='left',padx=(0,5)); self.editar_botoes.append(b)
         ttk.Label(principal,textvariable=self.modelo_info,wraplength=900).pack(anchor='w',pady=(0,8))
+        opcoes = ttk.Frame(principal)
+        opcoes.pack(fill='x', pady=(0, 8))
+        ttk.Label(opcoes, text='Impressora').pack(side='left')
+        self.lista = ttk.Combobox(opcoes, textvariable=self.impressora, width=35, state='readonly')
+        self.estrategia = ttk.Combobox(opcoes, textvariable=self.modo, values=('legado','hibrido'),
+                                       width=10, state='readonly')
+        for campo in (self.lista, self.estrategia):
+            campo.pack(side='left', padx=6)
+            campo.bind('<<ComboboxSelected>>', self.opcoes)
+        self.preview = ttk.Checkbutton(opcoes, text='Prévia nativa (híbrido)',
+                                       variable=self.previa, command=self.opcoes)
+        self.preview.pack(side='left')
         area = ttk.Frame(principal)
         area.pack(fill='both',expand=True)
         self.tabela=ttk.Treeview(area,columns=('linha','nome','codigo','quantidade','estado'),show='headings',selectmode='browse')
@@ -85,22 +117,78 @@ class Aplicativo:
         self.btn_pausar=ttk.Button(controles,text='Pausar após lote',command=self.pausar,state='disabled');self.btn_pausar.pack(side='left',padx=(0,6))
         self.btn_cancelar=ttk.Button(controles,text='Cancelar',command=self.cancelar,state='disabled');self.btn_cancelar.pack(side='left',padx=(0,6))
         self.btn_aprovar=ttk.Button(controles,text='Aprovar',command=self.aprovar,state='disabled');self.btn_aprovar.pack(side='left')
-        ttk.Label(principal,textvariable=self.status,wraplength=920,font=('Segoe UI',10,'bold')).pack(fill='x',pady=(10,0))
+        aviso = ttk.Label(principal, textvariable=self.status, wraplength=830,
+                          font=('Segoe UI',10,'bold'))
+        aviso.pack(fill='x', pady=(10,0), before=area)
 
     def ocupado(self):
-        return self.controle is not None or self.calibrando
+        return self.controle is not None or self.calibrando or self.ocupacao
+
+    def tarefa(self, trabalho, concluir):
+        """Executa E/S fora do Tk e devolve o resultado pela fila existente."""
+        self.ocupacao = True
+        self.bloquear(True)
+        self.status.set('Aguarde…')
+        def executar():
+            try:
+                resultado = trabalho()
+            except Exception as exc:
+                self.eventos.put(('erro', str(exc)))
+            else:
+                self.eventos.put(('resultado', (concluir, resultado)))
+        threading.Thread(target=executar).start()
+
+    def opcoes(self, evento=None):
+        self.terminar_edicao()
+        perfil = dict(self.cfg['integracao'], modo=self.modo.get(),
+                      previa={'habilitada': self.previa.get()})
+        self.gravar_perfil(dict(self.cfg, integracao=perfil, impressora=self.impressora.get()))
+
+    def gravar_perfil(self, cfg):
+        try:
+            salvar_config(self.config_path, cfg)
+            self.cfg = cfg
+            self.estados.clear()
+        except Exception as exc:
+            messagebox.showerror('Perfil', str(exc))
+        self.atualizar()
+
+    def historico(self):
+        def mostrar(linhas):
+            janela = tk.Toplevel(self.root)
+            janela.title('Histórico • envios incertos primeiro • UTC')
+            texto = tk.Text(janela, width=110, wrap='word')
+            texto.pack(fill='both', expand=True)
+            texto.tag_configure('uncertain', foreground='#b03800')
+            for r in linhas:
+                texto.insert('end', f"{r['atualizado']} • {r['status']} • linha {r['linha']} • "
+                             f"{r['nome']} / {r['codigo']} × {r['quantidade']} • {r['impressora']}\n"
+                             f"{r['planilha']} • {r['modelo']}\nTentativa {r['id']} • "
+                             f"{r['erro'] or ''}\n\n", r['status'])
+            texto.configure(state='disabled')
+        self.tarefa(consultar, mostrar)
 
     def atualizar(self):
         for iid in self.tabela.get_children(): self.tabela.delete(iid)
-        for i, vals in enumerate(self.editor.linhas,2):
+        for i, vals in enumerate(self.editor.linhas if self.editor else [],2):
             estado=self.estados.get(i,'Pendente')
             tag='aprovado' if estado=='Aprovado' else 'atencao' if estado=='Conferir envio' else ''
             self.tabela.insert('', 'end', iid=str(i), values=(i,*(v if v is not None else '' for v in vals),estado),tags=(tag,))
-        self.arquivo.set(f'{self.editor.caminho.name} • {self.config_path.name} • {self.cfg["impressora"]}' + (' • alterações não salvas' if self.editor.alterado else ''))
+        self.impressora.set(self.cfg['impressora'])
+        self.modo.set(self.cfg['integracao']['modo'])
+        self.previa.set(self.cfg['integracao']['previa']['habilitada'])
+        if self.editor:
+            self.arquivo.set(f'{self.editor.caminho.name} • {self.config_path.name} • {self.cfg["impressora"]}' + (' • alterações não salvas' if self.editor.alterado else ''))
+        else:
+            self.arquivo.set('Nenhuma planilha aberta')
         modelo = self.cfg.get('modelo_btw') or 'Nenhum modelo selecionado'
         calibrado = bool(self.cfg.get('pontos') and self.cfg.get('modelo_calibrado') == modelo)
-        self.modelo_info.set(f'Modelo: {modelo} • ' + ('Calibrado' if calibrado else 'Calibração necessária'))
-        self.resumo.set(f'{len(self.editor.linhas)} linha(s) na tabela • mantenha os zeros à esquerda no código.')
+        estado = 'Calibrado' if calibrado else 'Calibração necessária'
+        if not calibrados(self.cfg):
+            estado = 'UIA sem coordenadas'
+        revisao = 'Prévia nativa' if self.modo.get() == 'hibrido' and self.previa.get() else 'Conferência manual'
+        self.modelo_info.set(f'Modelo: {modelo} • {estado} • {revisao}')
+        self.resumo.set(f'{len(self.editor.linhas) if self.editor else 0} linha(s) na tabela • mantenha os zeros à esquerda no código.')
 
     def editar_celula(self,event):
         if self.ocupado(): return
@@ -129,24 +217,44 @@ class Aplicativo:
         self.atualizar()
         if self.tabela.exists(str(r)):self.tabela.selection_set(str(r));self.tabela.see(str(r))
 
-    def salvar(self):
+    def salvar(self, depois=None):
         self.terminar_edicao()
-        try:self.editor.salvar();self.atualizar();self.status.set('Planilha salva.');return True
-        except Exception as e:messagebox.showerror('Não foi possível salvar',f'{e}\nFeche o arquivo no Excel, se estiver aberto.');return False
+        if not self.editor:
+            return
+        def salvo(_):
+            self.atualizar()
+            self.status.set('Planilha salva.')
+            if depois:
+                depois()
+        self.tarefa(self.editor.salvar, salvo)
 
-    def confirmar_alteracoes(self):
+    def confirmar_alteracoes(self, depois):
         self.terminar_edicao()
-        if not self.editor.alterado:return True
-        resposta=messagebox.askyesnocancel('Alterações','Salvar as alterações antes de continuar?')
-        return False if resposta is None else self.salvar() if resposta else True
+        if self.editor and self.editor.alterado:
+            resposta = messagebox.askyesnocancel('Alterações','Salvar as alterações antes de continuar?')
+            if resposta is None:
+                return
+            if resposta:
+                self.salvar(depois)
+                return
+        depois()
+
+    def carregar_excel(self, caminho):
+        def usar(novo):
+            if self.editor:
+                self.editor.fechar()
+            self.editor = novo
+            self.estados.clear()
+            self.atualizar()
+        self.tarefa(lambda: EditorPlanilha(caminho, self.cfg), usar)
 
     def abrir(self):
-        if not self.confirmar_alteracoes():return
-        caminho=filedialog.askopenfilename(filetypes=[('Excel','*.xlsx')],initialdir=self.editor.caminho.parent)
-        if caminho:
-            try:
-                novo=EditorPlanilha(Path(caminho),self.cfg);self.editor.fechar();self.editor=novo;self.estados.clear();self.atualizar()
-            except Exception as e:messagebox.showerror('Planilha inválida',str(e))
+        def escolher():
+            caminho = filedialog.askopenfilename(filetypes=[('Excel','*.xlsx')],
+                initialdir=self.editor.caminho.parent if self.editor else self.base)
+            if caminho:
+                self.carregar_excel(Path(caminho))
+        self.confirmar_alteracoes(escolher)
 
     def perfil(self):
         self.terminar_edicao()
@@ -154,9 +262,11 @@ class Aplicativo:
         if not caminho:return
         try:
             cfg=carregar(Path(caminho))
-            if cfg['aba']!=self.cfg['aba'] or cfg['colunas']!=self.cfg['colunas']:
+            if self.editor and (cfg['aba']!=self.cfg['aba'] or cfg['colunas']!=self.cfg['colunas']):
                 raise ValueError('Use um perfil com os mesmos campos da planilha aberta.')
-            self.cfg=cfg;self.config_path=Path(caminho);self.atualizar()
+            self.cfg=cfg;self.config_path=Path(caminho)
+            self.estados.clear()
+            self.atualizar()
             self.status.set('Configuração selecionada. Confira o modelo e a calibração.')
         except Exception as e:messagebox.showerror('Configuração inválida',str(e))
 
@@ -165,32 +275,34 @@ class Aplicativo:
         caminho = filedialog.askopenfilename(filetypes=[('Modelo BarTender','*.btw')])
         if not caminho:
             return
-        try:
-            novo = dict(self.cfg)
-            novo['modelo_btw'] = str(Path(caminho).resolve())
-            if novo['modelo_btw'] != self.cfg.get('modelo_btw'):
-                novo['pontos'] = {}
-                novo['modelo_calibrado'] = ''
-            caminho_modelo(novo)
-            salvar_config(self.config_path, novo)
-            self.cfg = novo
-            self.atualizar()
-            self.status.set('Modelo selecionado. Calibre antes de imprimir, se necessário.')
-        except Exception as e:
-            messagebox.showerror('Modelo inválido', str(e))
+        def selecionar():
+            novo = dict(self.cfg, modelo_btw=str(Path(caminho).resolve()))
+            digest = assinatura(caminho_modelo(novo))
+            if (novo['modelo_btw'] != self.cfg.get('modelo_btw')
+                    or novo.get('modelo_sha256', digest) != digest):
+                novo.update(pontos={}, modelo_calibrado='', resolucao_calibrada=[])
+            novo['modelo_sha256'] = digest
+            return novo
+        self.tarefa(selecionar, self.gravar_perfil)
 
     def abrir_btw(self):
-        try:
-            abrir_modelo(self.cfg)
-        except Exception as e:
-            messagebox.showerror('Não foi possível abrir o modelo',str(e))
+        def abrir():
+            with exclusividade():
+                modelo = caminho_modelo(self.cfg)
+                copia = copia_operacional(modelo, assinatura(modelo))
+                abrir_modelo(dict(self.cfg, modelo_btw=str(copia)))
+        self.tarefa(abrir, lambda _: self.status.set('Cópia aberta. Feche sem salvar antes de imprimir.'))
 
     def calibrar_modelo(self):
         self.terminar_edicao()
         try:
             caminho_modelo(self.cfg)
             salvar_config(self.config_path,self.cfg)
-            processo = subprocess.Popen([sys.executable, str(self.base/'main.py'), '--config', str(self.config_path), '--calibrar'], creationflags=subprocess.CREATE_NEW_CONSOLE)
+            cmd = [sys.executable]
+            if not getattr(sys, 'frozen', False):
+                cmd.append(str(self.base/'main.py'))
+            processo = subprocess.Popen(cmd + ['--config', str(self.config_path), '--calibrar'], creationflags=subprocess.CREATE_NEW_CONSOLE,
+                env=dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT='1') if getattr(sys, 'frozen', False) else None)
         except Exception as e:
             messagebox.showerror('Calibração',str(e)); return
         self.calibrando = True
@@ -211,6 +323,7 @@ class Aplicativo:
         self.root.after(250, verificar)
 
     def adicionar(self):
+        if not self.editor:return
         self.terminar_edicao();r=self.editor.adicionar();self.atualizar();self.tabela.selection_set(str(r));self.tabela.see(str(r))
 
     def limpar(self):
@@ -221,28 +334,54 @@ class Aplicativo:
     def bloquear(self, ativo):
         estado='disabled' if ativo else 'normal'
         for w in [*self.editar_botoes,self.campo_inicio,self.campo_fim,self.btn_imprimir]:w.configure(state=estado)
-        for w in (self.btn_pausar,self.btn_cancelar):w.configure(state='normal' if ativo else 'disabled')
+        for campo in (self.lista, self.estrategia):
+            campo.configure(state='disabled' if ativo else 'readonly')
+        self.preview.configure(state=estado)
+        for w in (self.btn_pausar,self.btn_cancelar):
+            w.configure(state='normal' if self.controle else 'disabled')
         self.btn_aprovar.configure(state='disabled')
         self.btn_pausar.configure(text='Pausar após lote')
 
     def iniciar(self):
         if self.ocupado():return
-        if not self.salvar():return
+        self.terminar_edicao()
+        if not self.editor:
+            messagebox.showerror('Impressão', 'Abra uma planilha.')
+            return
         try:
-            inicio=int(self.inicio.get());fim=int(self.fim.get()) if self.fim.get().strip() else None
-            produtos,motivo=ler_produtos(self.editor.caminho,self.cfg['aba'],self.cfg['colunas'],inicio,fim,self.cfg['max_copias_por_produto'])
-            if not produtos:raise ValueError(motivo)
-            modelo = caminho_modelo(self.cfg)
-            if not self.cfg['pontos'] or self.cfg.get('modelo_calibrado') != str(modelo):raise ValueError('Calibre o modelo selecionado antes de imprimir.')
-        except Exception as e:messagebox.showerror('Não foi possível iniciar',str(e));return
-        total=sum(p.quantidade for p in produtos)
-        ja=[p.linha for p in produtos if self.estados.get(p.linha) in ('Aprovado','Conferir envio')]
-        aviso=f'\nAtenção: linhas já aprovadas ou com envio incerto: {ja}. Verifique antes de reimprimir.' if ja else ''
-        if not messagebox.askyesno('Confirmar impressão',f'{len(produtos)} produtos / {total} etiquetas.\n{motivo}{aviso}\n\nModelo: {modelo.name}. Confira a impressora e que a fila está vazia. O sistema abrirá o BarTender automaticamente.'):return
-        self.controle=Controle();self.bloquear(True)
-        self.worker=threading.Thread(target=imprimir,args=(produtos,self.cfg,self.controle,lambda t,v:self.eventos.put((t,v))),daemon=False)
-        self.root.iconify()
-        self.worker.start()
+            inicio = int(self.inicio.get())
+            fim = int(self.fim.get()) if self.fim.get().strip() else None
+        except ValueError:
+            messagebox.showerror('Intervalo', 'Informe números inteiros.')
+            return
+        cfg = dict(self.cfg, planilha=str(self.editor.caminho.resolve()))
+
+        def ler():
+            if self.editor.alterado:
+                self.editor.salvar()
+            produtos, motivo = ler_produtos(self.editor.caminho, cfg['aba'], cfg['colunas'],
+                                            inicio, fim, cfg['max_copias_por_produto'])
+            if not produtos:
+                raise ValueError(motivo)
+            vincular_perfil(self.cfg, self.config_path)
+            cfg.update(self.cfg, planilha=str(self.editor.caminho.resolve()))
+            return produtos, motivo, caminho_modelo(cfg)
+
+        def confirmar(resultado):
+            self.atualizar()
+            produtos, motivo, modelo = resultado
+            total = sum(p.quantidade for p in produtos)
+            if not messagebox.askyesno('Confirmar impressão',
+                    f'{len(produtos)} produtos / {total} etiquetas. {motivo}\n'
+                    f'{modelo.name} • {cfg["impressora"]}\nVerifique recursos externos e feche outros documentos.'):
+                return
+            self.controle = Controle()
+            self.bloquear(True)
+            self.worker = threading.Thread(target=imprimir,
+                args=(produtos, cfg, self.controle, lambda t,v: self.eventos.put((t,v))))
+            self.root.iconify()
+            self.worker.start()
+        self.tarefa(ler, confirmar)
 
     def pausar(self):
         if not self.controle:return
@@ -257,19 +396,46 @@ class Aplicativo:
 
     def aprovar(self):
         if self.controle and str(self.btn_aprovar['state'])!='disabled':
+            if self.etapa == 'reimpressao' and not messagebox.askyesno(
+                    'Reimpressão intencional', self.status.get(), default='no'):
+                self.cancelar()
+                return
             self.btn_aprovar.configure(state='disabled')
-            if not self.controle.pausar.is_set(): self.root.iconify()
+            if self.etapa != 'fisica' or not self.controle.pausar.is_set(): self.root.iconify()
             self.controle.aprovar.set()
 
     def processar_eventos(self):
         try:
             while True:
                 tipo,valor=self.eventos.get_nowait()
-                if tipo=='estado':self.status.set(valor)
+                if tipo == 'impressoras':
+                    self.lista.configure(values=valor)
+                elif tipo in ('resultado', 'erro'):
+                    self.ocupacao = False
+                    self.bloquear(False)
+                    self.status.set('Pronto.')
+                    if tipo == 'erro':
+                        self.atualizar()
+                        messagebox.showerror('Operação interrompida', valor)
+                    else:
+                        concluir, resultado = valor
+                        concluir(resultado)
+                elif tipo=='estado':self.status.set(valor)
                 elif tipo=='linha':
-                    r,estado=valor;self.estados[r]=estado;self.atualizar();self.tabela.selection_set(str(r));self.tabela.see(str(r))
+                    r, estado = valor
+                    self.estados[r] = estado
+                    iid = str(r)
+                    if self.tabela.exists(iid):
+                        tag = 'aprovado' if estado == 'Aprovado' else 'atencao' if estado == 'Conferir envio' else ''
+                        self.tabela.set(iid, 'estado', estado)
+                        self.tabela.item(iid, tags=(tag,))
+                        self.tabela.selection_set(iid)
+                        self.tabela.see(iid)
                 elif tipo=='aprovacao':
-                    etapa,msg=valor;self.status.set(msg)
+                    self.etapa, msg = valor
+                    self.status.set(msg)
+                    self.btn_aprovar.configure(text={'revisao':'Conferi os dados', 'autorizar':'Autorizar envio',
+                        'reimpressao':'Reimprimir lote', 'fisica':'Aprovar saída física'}[self.etapa])
                     if self.controle and not self.controle.cancelar.is_set():self.btn_aprovar.configure(state='normal')
                     # Neste ponto a thread está bloqueada aguardando aprovação.
                     self.root.deiconify();self.root.lift();self.root.bell()
@@ -279,17 +445,23 @@ class Aplicativo:
         self.root.after(100,self.processar_eventos)
 
     def fechar(self):
+        if self.ocupacao:return
         if self.calibrando:
             messagebox.showinfo('Calibração','Finalize ou cancele com F9 no terminal antes de fechar.');return
         if self.ocupado():
             if messagebox.askyesno('Impressão em andamento','Cancelar novos envios? Após a interrupção, feche novamente.'):
                 self.cancelar()
             return
-        if self.confirmar_alteracoes():self.editor.fechar();self.root.destroy()
+        def encerrar():
+            if self.editor:
+                self.editor.fechar()
+            self.root.destroy()
+        self.confirmar_alteracoes(encerrar)
 
 
 def main():
-    base=Path(__file__).resolve().parent.parent
+    base = base_aplicativo()
+    preparar_perfil(base)
     logging.basicConfig(filename=base/'impressoes.log',encoding='utf-8',level=logging.INFO,format='%(asctime)s | %(levelname)s | %(message)s')
     root=tk.Tk()
     try:Aplicativo(root,base)
