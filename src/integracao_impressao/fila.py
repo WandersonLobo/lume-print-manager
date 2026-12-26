@@ -70,34 +70,42 @@ def _monitorar(auto: Any, quantidade: int, enviado_em: float) -> None:
     prazo = enviado_em + max(limite, minimo + 5)
     modelo = PureWindowsPath(auto.cfg.get("modelo_btw", "")).name.casefold()
     vistos: set[int] = set()
-    while True:
-        auto.checkpoint()
-        pg = getattr(auto, "pg", None)
-        if pg is not None:
-            pg.failSafeCheck()
-        if auto.cfg["impressora"] != nome:
-            raise EnvioIncerto("A impressora mudou durante a espera.")
-        trabalhos = _consultar(auto, nome)
-        auto.checkpoint()
-        agora = time.monotonic()
-        if agora >= prazo:
-            raise PrazoFila("Tempo da fila esgotado. Confira o lote antes de reimprimir.")
-        for job in trabalhos:
-            # O driver pode omitir o documento ou fornecer um nome genérico.
-            documento = PureWindowsPath(job.get("pDocument") or "").name.casefold()
-            if modelo and documento.endswith(".btw") and documento != modelo:
-                raise EnvioIncerto("A fila indica outro documento BTW.")
-            identificador = job.get("JobId")
-            if not identificador:
-                raise EnvioIncerto("Trabalho sem identificação na fila.")
-            vistos.add(identificador)
-        if len(vistos) > 1:
-            raise EnvioIncerto("Vários trabalhos observados. Confira a origem do lote.")
-        if not trabalhos and agora - enviado_em >= minimo:
-            if not vistos:
-                raise EnvioIncerto("Trabalho não observado. Pode ter saído rapidamente da fila.")
-            return
-        auto.esperar(min(intervalo, prazo - agora))
+    notificado = False
+    observador = vars(auto).pop("_observador_fila", None) if hasattr(auto, "__dict__") else None
+    try:
+        while True:
+            auto.checkpoint()
+            pg = getattr(auto, "pg", None)
+            if pg is not None:
+                pg.failSafeCheck()
+            if auto.cfg["impressora"] != nome:
+                raise EnvioIncerto("A impressora mudou durante a espera.")
+            trabalhos = _consultar(auto, nome)
+            if observador is not None and observador.detectado():
+                notificado = True
+            auto.checkpoint()
+            agora = time.monotonic()
+            if agora >= prazo:
+                raise PrazoFila("Tempo da fila esgotado. Confira o lote antes de reimprimir.")
+            for job in trabalhos:
+                # O driver pode omitir o documento ou fornecer um nome genérico.
+                documento = PureWindowsPath(job.get("pDocument") or "").name.casefold()
+                if modelo and documento.endswith(".btw") and documento != modelo:
+                    raise EnvioIncerto("A fila indica outro documento BTW.")
+                identificador = job.get("JobId")
+                if not identificador:
+                    raise EnvioIncerto("Trabalho sem identificação na fila.")
+                vistos.add(identificador)
+            if len(vistos) > 1:
+                raise EnvioIncerto("Vários trabalhos observados. Confira a origem do lote.")
+            if not trabalhos and agora - enviado_em >= minimo:
+                if not vistos and not notificado:
+                    raise EnvioIncerto("Trabalho não observado. Pode ter saído rapidamente da fila.")
+                return
+            auto.esperar(min(intervalo, prazo - agora))
+    finally:
+        if observador is not None:
+            observador.fechar()
 
 
 def aguardar_fila(auto: Any, quantidade: int, enviado_em: float) -> None:

@@ -1,5 +1,6 @@
 """Identificação das janelas e espera cooperativa pelas transições."""
 import math
+import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,7 +29,7 @@ def aguardar(auto: Any, consultar: Callable[[], T | None], descricao: str) -> T:
 
 
 def _titulo(titulo: str) -> str:
-    return titulo.replace("*", "").strip()
+    return re.sub(r"\s*\*(?=\])", "", titulo).strip()
 
 
 def _gui(auto: Any) -> Any:

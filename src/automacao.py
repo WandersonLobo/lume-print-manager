@@ -1,4 +1,6 @@
 """Execução de passos da interface com validação de foco e fila de impressão."""
+import logging
+import os
 import re
 import time
 import ctypes
@@ -6,6 +8,69 @@ from ctypes import wintypes
 from typing import Any
 from .configuracao import calibrados, integracao
 from .modelo import assinatura, copia_operacional, caminho_modelo, titulo_modelo, abrir_modelo
+
+
+_PRINTER_CHANGE_ADD_JOB = 0x00000100
+
+
+class _ObservadorFila:
+    """Registra eventos de criação de trabalho no spooler Win32 durante o envio."""
+
+    def __init__(self, spool: Any, impressora: str) -> None:
+        self._spool = spool
+        self._handle = None
+        self._notificacao = None
+        self._winspool = None
+        self._detectado = False
+        if os.name != 'nt' or getattr(spool, '__name__', '') != 'win32print':
+            return
+        try:
+            winspool = ctypes.WinDLL('winspool.drv', use_last_error=True)
+            winspool.FindFirstPrinterChangeNotification.argtypes = [
+                wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p]
+            winspool.FindFirstPrinterChangeNotification.restype = wintypes.HANDLE
+            winspool.FindNextPrinterChangeNotification.argtypes = [
+                wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+            winspool.FindNextPrinterChangeNotification.restype = wintypes.BOOL
+            winspool.FindClosePrinterChangeNotification.argtypes = [wintypes.HANDLE]
+            winspool.FindClosePrinterChangeNotification.restype = wintypes.BOOL
+            handle = spool.OpenPrinter(impressora)
+            try:
+                notif = winspool.FindFirstPrinterChangeNotification(
+                    int(handle), _PRINTER_CHANGE_ADD_JOB, 0, None)
+                if not notif or notif == wintypes.HANDLE(-1).value:
+                    raise OSError(ctypes.get_last_error(), 'FindFirstPrinterChangeNotification falhou.')
+            except Exception:
+                spool.ClosePrinter(handle)
+                raise
+            self._winspool = winspool
+            self._handle = handle
+            self._notificacao = notif
+        except Exception as exc:
+            logging.warning('Observação por notificação do spooler indisponível: %s', exc)
+
+    def detectado(self) -> bool:
+        if self._detectado:
+            return True
+        if not self._notificacao:
+            return False
+        if ctypes.windll.kernel32.WaitForSingleObject(self._notificacao, 0) == 0:
+            mudanca = wintypes.DWORD(0)
+            if self._winspool.FindNextPrinterChangeNotification(
+                    self._notificacao, ctypes.byref(mudanca), None, None):
+                if mudanca.value & _PRINTER_CHANGE_ADD_JOB:
+                    self._detectado = True
+        return self._detectado
+
+    def fechar(self) -> None:
+        notif, self._notificacao = self._notificacao, None
+        handle, self._handle = self._handle, None
+        try:
+            if notif and self._winspool is not None:
+                self._winspool.FindClosePrinterChangeNotification(notif)
+        finally:
+            if handle is not None:
+                self._spool.ClosePrinter(handle)
 
 
 def _titulo_sem_edicao(titulo: str) -> str:
@@ -215,22 +280,43 @@ class Automacao:
             self.verificar_foco(self.cfg['pontos']['botao_imprimir'])
         self._dialogo = estado
 
+    def _iniciar_observador_fila(self) -> None:
+        anterior = vars(self).pop('_observador_fila', None)
+        if anterior is not None:
+            anterior.fechar()
+        spool = getattr(self, 'spool', None)
+        impressora = self.cfg.get('impressora', '')
+        if spool is not None and impressora:
+            self._observador_fila = _ObservadorFila(spool, impressora)
+
+    def _fechar_observador_fila(self) -> None:
+        observador = vars(self).pop('_observador_fila', None)
+        if observador is not None:
+            observador.fechar()
+
     def executar(self, fluxo: str, valor: str = '') -> None:
         if fluxo == 'imprimir' and getattr(self, '_dialogo', None) is not None:
             if self.preparar_validacao() != self._dialogo:
                 raise RuntimeError('Preparação alterada antes do clique final.')
             self._dialogo = None
-        if self.motor is None:
-            self.executar_legado(fluxo, valor)
-            if fluxo == 'abrir_impressao':
-                self.verificar_foco(self.cfg['pontos']['campo_quantidade'])
-                self.preparar_validacao()
-            return
-        if fluxo in ('nome', 'codigo'):
-            return self.dados.executar_dados(self, fluxo, valor)
-        if fluxo not in ('abrir_impressao', 'quantidade', 'imprimir'):
-            raise ValueError(f'Fluxo desconhecido: {fluxo}')
-        return self.motor.executar_impressao(self, fluxo, valor)
+        if fluxo == 'imprimir':
+            self._iniciar_observador_fila()
+        try:
+            if self.motor is None:
+                self.executar_legado(fluxo, valor)
+                if fluxo == 'abrir_impressao':
+                    self.verificar_foco(self.cfg['pontos']['campo_quantidade'])
+                    self.preparar_validacao()
+                return
+            if fluxo in ('nome', 'codigo'):
+                return self.dados.executar_dados(self, fluxo, valor)
+            if fluxo not in ('abrir_impressao', 'quantidade', 'imprimir'):
+                raise ValueError(f'Fluxo desconhecido: {fluxo}')
+            return self.motor.executar_impressao(self, fluxo, valor)
+        except BaseException:
+            if fluxo == 'imprimir':
+                self._fechar_observador_fila()
+            raise
 
     def executar_legado(self, fluxo: str, valor: str = '') -> None:
         """Executa a sequência configurada; não repete ações em caso de erro."""
@@ -266,6 +352,9 @@ class Automacao:
             elif acao != 'esperar':
                 raise ValueError(f'Ação desconhecida: {acao}')
             espera = passo.get('espera', 0)
+            # A espera após envio ocorre dentro de aguardar_fila com monitoramento ativo.
+            if fluxo == 'imprimir' and espera == 'apos_enviar':
+                espera = 0
             self.esperar(self.tempos[espera] if isinstance(espera, str) else espera)
 
     def fila(self) -> list:
@@ -285,23 +374,31 @@ class Automacao:
         """Espera a fila esvaziar e uma janela mínima. Não prova saída física."""
         if self.motor:
             return self.motor.aguardar_fila(self, quantidade, enviado_em)
-        minimo = self.tempos['apos_enviar'] + quantidade * self.tempos['segundos_por_etiqueta']
-        prazo = enviado_em + max(self.tempos['limite_fila'], minimo + 5)
-        vistos = False
-        while True:
-            # Fail-safe mesmo durante a espera, sem mover o ponteiro.
-            self.checkpoint()
-            self.pg.failSafeCheck()
-            trabalhos = self.fila()
-            vistos = vistos or bool(trabalhos)
-            for job in trabalhos:
-                if job.get('Status', 0) & (2 | 4 | 32 | 64 | 512):
-                    raise RuntimeError(f'Fila apresenta erro ou pausa: {job.get("pStatus") or job.get("Status")}')
-            agora = time.monotonic()
-            if not trabalhos and agora - enviado_em >= minimo:
+        observador = vars(self).pop('_observador_fila', None)
+        try:
+            minimo = self.tempos['apos_enviar'] + quantidade * self.tempos['segundos_por_etiqueta']
+            prazo = enviado_em + max(self.tempos['limite_fila'], minimo + 5)
+            vistos = False
+            while True:
+                # Fail-safe mesmo durante a espera, sem mover o ponteiro.
+                self.checkpoint()
+                self.pg.failSafeCheck()
+                trabalhos = self.fila()
+                vistos = vistos or bool(trabalhos) or (observador is not None and observador.detectado())
+                for job in trabalhos:
+                    if job.get('Status', 0) & (2 | 4 | 32 | 64 | 512):
+                        raise RuntimeError(f'Fila apresenta erro ou pausa: {job.get("pStatus") or job.get("Status")}')
+                agora = time.monotonic()
+                if not trabalhos and agora - enviado_em >= minimo:
+                    if not vistos:
+                        raise RuntimeError('Trabalho não observado na fila. Interrompa e confira a saída física.')
+                    return
+                if agora >= prazo:
+                    raise TimeoutError('A fila não terminou no prazo. Não reenvie automaticamente; confira a impressora.')
+                intervalo = self.tempos['intervalo_fila']
                 if not vistos:
-                    raise RuntimeError('Trabalho não observado na fila. Interrompa e confira a saída física.')
-                return
-            if agora >= prazo:
-                raise TimeoutError('A fila não terminou no prazo. Não reenvie automaticamente; confira a impressora.')
-            self.esperar(self.tempos['intervalo_fila'])
+                    intervalo = min(0.1, intervalo)
+                self.esperar(min(intervalo, max(0.0, prazo - agora)))
+        finally:
+            if observador is not None:
+                observador.fechar()

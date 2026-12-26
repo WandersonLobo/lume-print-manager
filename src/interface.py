@@ -92,9 +92,27 @@ class Aplicativo:
         self.preview = ttk.Checkbutton(opcoes, text='Prévia nativa (híbrido)',
                                        variable=self.previa, command=self.opcoes)
         self.preview.pack(side='left')
+        aviso = ttk.Label(principal, textvariable=self.status, wraplength=830,
+                          font=('Segoe UI',10,'bold'))
+        aviso.pack(fill='x', pady=(10,0))
+        # Empacotar controles inferiores antes da tabela evita ocultação de btn_aprovar em janelas menores.
+        controles=ttk.Frame(principal);controles.pack(side='bottom',fill='x')
+        self.btn_imprimir=ttk.Button(controles,text='Imprimir',command=self.iniciar);self.btn_imprimir.pack(side='left',padx=(0,6))
+        self.btn_pausar=ttk.Button(controles,text='Pausar após lote',command=self.pausar,state='disabled');self.btn_pausar.pack(side='left',padx=(0,6))
+        self.btn_cancelar=ttk.Button(controles,text='Cancelar',command=self.cancelar,state='disabled');self.btn_cancelar.pack(side='left',padx=(0,6))
+        self.btn_aprovar=ttk.Button(controles,text='Aprovar',command=self.aprovar,state='disabled');self.btn_aprovar.pack(side='left')
+        intervalo=ttk.LabelFrame(principal,text='Intervalo de impressão (linhas do Excel)',padding=8)
+        intervalo.pack(side='bottom',fill='x',pady=9)
+        ttk.Label(intervalo,text='De').pack(side='left')
+        self.campo_inicio=ttk.Entry(intervalo,textvariable=self.inicio,width=8);self.campo_inicio.pack(side='left',padx=6)
+        ttk.Label(intervalo,text='Até').pack(side='left')
+        self.campo_fim=ttk.Entry(intervalo,textvariable=self.fim,width=8);self.campo_fim.pack(side='left',padx=6)
+        ttk.Label(intervalo,text='Vazio = até a primeira linha incompleta').pack(side='left',padx=8)
+        ttk.Label(principal,textvariable=self.resumo).pack(side='bottom',anchor='w')
+        ttk.Label(principal,text='Duplo clique em Nome, Código ou Quantidade para editar. Enter salva a célula. Esc cancela a edição.').pack(side='bottom',anchor='w',pady=(8,3))
         area = ttk.Frame(principal)
         area.pack(fill='both',expand=True)
-        self.tabela=ttk.Treeview(area,columns=('linha','nome','codigo','quantidade','estado'),show='headings',selectmode='browse')
+        self.tabela=ttk.Treeview(area,columns=('linha','nome','codigo','quantidade','estado'),show='headings',selectmode='browse',height=7)
         for col, titulo, largura, stretch in [('linha','Linha Excel',90,False),('nome','Nome do produto',340,True),('codigo','Código de barras',150,True),('quantidade','Quantidade',100,False),('estado','Status',170,True)]:
             self.tabela.heading(col,text=titulo);self.tabela.column(col,width=largura,stretch=stretch,anchor='w' if col in ('nome','estado') else 'center')
         scroll=ttk.Scrollbar(area,orient='vertical',command=self.tabela.yview)
@@ -103,23 +121,6 @@ class Aplicativo:
         self.tabela.bind('<Double-1>',self.editar_celula)
         self.tabela.tag_configure('aprovado',foreground='#137447')
         self.tabela.tag_configure('atencao',foreground='#a34e00')
-        ttk.Label(principal,text='Duplo clique em Nome, Código ou Quantidade para editar. Enter salva a célula. Esc cancela a edição.').pack(anchor='w',pady=(8,3))
-        ttk.Label(principal,textvariable=self.resumo).pack(anchor='w')
-        intervalo=ttk.LabelFrame(principal,text='Intervalo de impressão (linhas do Excel)',padding=8)
-        intervalo.pack(fill='x',pady=9)
-        ttk.Label(intervalo,text='De').pack(side='left')
-        self.campo_inicio=ttk.Entry(intervalo,textvariable=self.inicio,width=8);self.campo_inicio.pack(side='left',padx=6)
-        ttk.Label(intervalo,text='Até').pack(side='left')
-        self.campo_fim=ttk.Entry(intervalo,textvariable=self.fim,width=8);self.campo_fim.pack(side='left',padx=6)
-        ttk.Label(intervalo,text='Vazio = até a primeira linha incompleta').pack(side='left',padx=8)
-        controles=ttk.Frame(principal);controles.pack(fill='x')
-        self.btn_imprimir=ttk.Button(controles,text='Imprimir',command=self.iniciar);self.btn_imprimir.pack(side='left',padx=(0,6))
-        self.btn_pausar=ttk.Button(controles,text='Pausar após lote',command=self.pausar,state='disabled');self.btn_pausar.pack(side='left',padx=(0,6))
-        self.btn_cancelar=ttk.Button(controles,text='Cancelar',command=self.cancelar,state='disabled');self.btn_cancelar.pack(side='left',padx=(0,6))
-        self.btn_aprovar=ttk.Button(controles,text='Aprovar',command=self.aprovar,state='disabled');self.btn_aprovar.pack(side='left')
-        aviso = ttk.Label(principal, textvariable=self.status, wraplength=830,
-                          font=('Segoe UI',10,'bold'))
-        aviso.pack(fill='x', pady=(10,0), before=area)
 
     def ocupado(self):
         return self.controle is not None or self.calibrando or self.ocupacao
@@ -438,7 +439,7 @@ class Aplicativo:
                         'reimpressao':'Reimprimir lote', 'fisica':'Aprovar saída física'}[self.etapa])
                     if self.controle and not self.controle.cancelar.is_set():self.btn_aprovar.configure(state='normal')
                     # Neste ponto a thread está bloqueada aguardando aprovação.
-                    self.root.deiconify();self.root.lift();self.root.bell()
+                    self.root.deiconify();self.root.lift();self.root.update_idletasks();self.root.bell()
                 elif tipo=='fim':
                     self.controle=None;self.bloquear(False);self.status.set(valor);self.root.deiconify();self.root.lift();self.root.bell()
         except queue.Empty:pass
