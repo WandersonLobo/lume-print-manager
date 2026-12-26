@@ -246,3 +246,38 @@ def test_simulacao_cli(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, 'argv', ['main.py', '--config', str(cfg), '--simular', '--inicio', '2'])
     assert main.main() == 0
     assert '0001' in capsys.readouterr().out
+
+
+def test_calibracao_usa_copia(ambiente, tmp_path, monkeypatch):
+    from src.modelo import calibrar_copia
+    cfg = carregar(Path('config.example.json'))
+    modelo = Path(ambiente[0]['modelo_btw'])
+    cfg['modelo_btw'] = str(modelo)
+    destino = tmp_path / 'perfil.json'
+
+    def capturar(perfil, caminho):
+        copia = Path(perfil['modelo_btw'])
+        assert copia != modelo and copia.parent == modelo.parent
+        assert caminho != destino
+        perfil['pontos'] = {'a': {'titulo': 'Imprimir ' + copia.name}}
+
+    monkeypatch.setattr('src.calibracao.calibrar', capturar)
+    calibrar_copia(cfg, destino)
+    salvo = carregar(destino)
+    assert salvo['modelo_calibrado'] == str(modelo)
+    assert salvo['pontos']['a']['titulo'] == 'Imprimir ' + modelo.name
+    assert modelo.read_bytes() == b'fake'
+
+
+def test_sem_envio_se_modelo_mudar(ambiente):
+    cfg, banco, auto = ambiente
+    auto.revalidar = lambda _: Path(cfg['modelo_btw']).write_bytes(b'outro')
+    assert not executar(ambiente)[0]
+    assert auto.enviados == 0 and estados(banco)[0][0] == 'failed'
+
+
+def test_erro_de_fila_apos_envio(ambiente):
+    _, banco, auto = ambiente
+    auto.aguardar_fila = Mock(side_effect=TimeoutError('fila'))
+    assert not executar(ambiente)[0]
+    assert auto.enviados == 1 and estados(banco)[0][0] == 'uncertain'

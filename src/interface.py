@@ -117,7 +117,9 @@ class Aplicativo:
         self.btn_pausar=ttk.Button(controles,text='Pausar após lote',command=self.pausar,state='disabled');self.btn_pausar.pack(side='left',padx=(0,6))
         self.btn_cancelar=ttk.Button(controles,text='Cancelar',command=self.cancelar,state='disabled');self.btn_cancelar.pack(side='left',padx=(0,6))
         self.btn_aprovar=ttk.Button(controles,text='Aprovar',command=self.aprovar,state='disabled');self.btn_aprovar.pack(side='left')
-        ttk.Label(principal,textvariable=self.status,wraplength=920,font=('Segoe UI',10,'bold')).pack(fill='x',pady=(10,0))
+        aviso = ttk.Label(principal, textvariable=self.status, wraplength=830,
+                          font=('Segoe UI',10,'bold'))
+        aviso.pack(fill='x', pady=(10,0), before=area)
 
     def ocupado(self):
         return self.controle is not None or self.calibrando or self.ocupacao
@@ -146,6 +148,7 @@ class Aplicativo:
         try:
             salvar_config(self.config_path, cfg)
             self.cfg = cfg
+            self.estados.clear()
         except Exception as exc:
             messagebox.showerror('Perfil', str(exc))
         self.atualizar()
@@ -159,9 +162,9 @@ class Aplicativo:
             texto.tag_configure('uncertain', foreground='#b03800')
             for r in linhas:
                 texto.insert('end', f"{r['atualizado']} • {r['status']} • linha {r['linha']} • "
-                             f"{r['nome']} / {r['codigo']} × {r['quantidade']} • {r['impressora']}\\n"
-                             f"{r['planilha']} • {r['modelo']}\\nTentativa {r['id']} • "
-                             f"{r['erro'] or ''}\\n\\n", r['status'])
+                             f"{r['nome']} / {r['codigo']} × {r['quantidade']} • {r['impressora']}\n"
+                             f"{r['planilha']} • {r['modelo']}\nTentativa {r['id']} • "
+                             f"{r['erro'] or ''}\n\n", r['status'])
             texto.configure(state='disabled')
         self.tarefa(consultar, mostrar)
 
@@ -261,7 +264,9 @@ class Aplicativo:
             cfg=carregar(Path(caminho))
             if self.editor and (cfg['aba']!=self.cfg['aba'] or cfg['colunas']!=self.cfg['colunas']):
                 raise ValueError('Use um perfil com os mesmos campos da planilha aberta.')
-            self.cfg=cfg;self.config_path=Path(caminho);self.atualizar()
+            self.cfg=cfg;self.config_path=Path(caminho)
+            self.estados.clear()
+            self.atualizar()
             self.status.set('Configuração selecionada. Confira o modelo e a calibração.')
         except Exception as e:messagebox.showerror('Configuração inválida',str(e))
 
@@ -367,8 +372,8 @@ class Aplicativo:
             produtos, motivo, modelo = resultado
             total = sum(p.quantidade for p in produtos)
             if not messagebox.askyesno('Confirmar impressão',
-                    f'{len(produtos)} produtos / {total} etiquetas. {motivo}\\n'
-                    f'{modelo.name} • {cfg["impressora"]}\\nVerifique recursos externos e feche outros documentos.'):
+                    f'{len(produtos)} produtos / {total} etiquetas. {motivo}\n'
+                    f'{modelo.name} • {cfg["impressora"]}\nVerifique recursos externos e feche outros documentos.'):
                 return
             self.controle = Controle()
             self.bloquear(True)
@@ -391,6 +396,10 @@ class Aplicativo:
 
     def aprovar(self):
         if self.controle and str(self.btn_aprovar['state'])!='disabled':
+            if self.etapa == 'reimpressao' and not messagebox.askyesno(
+                    'Reimpressão intencional', self.status.get(), default='no'):
+                self.cancelar()
+                return
             self.btn_aprovar.configure(state='disabled')
             if self.etapa != 'fisica' or not self.controle.pausar.is_set(): self.root.iconify()
             self.controle.aprovar.set()

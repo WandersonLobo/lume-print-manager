@@ -68,6 +68,8 @@ def calibrar_copia(cfg: dict, caminho: Path) -> None:
         calibrar(perfil, Path(pasta) / 'perfil.json')
         if assinatura(modelo) != digest or assinatura(copia) != digest:
             raise ValueError('Modelo alterado. Repita a calibração.')
+        for ponto in perfil['pontos'].values():
+            ponto['titulo'] = ponto['titulo'].replace(copia.name, modelo.name)
         perfil.update(modelo_btw=str(modelo), modelo_calibrado=str(modelo), modelo_sha256=digest)
         salvar(caminho, perfil)
 

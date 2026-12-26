@@ -41,6 +41,8 @@ class Automacao:
         for fluxo in fluxos:
             if fluxo == 'imprimir':
                 continue
+            if not cfg['fluxos'][fluxo]:
+                raise ValueError(f'Fluxo vazio: {fluxo}.')
             for passo in cfg['fluxos'][fluxo]:
                 if (passo.get('ponto') == 'botao_imprimir'
                         or passo.get('acao') == 'tecla' and passo.get('tecla') in ('enter', 'return')
@@ -68,7 +70,11 @@ class Automacao:
     def abrir_documento(self) -> None:
         """Abre o BTW uma única vez e espera a janela correta ficar disponível."""
         self.modelo = copia_operacional(self.original, self.digest)
+        # Diálogos calibrados podem incluir o nome da cópia usada na captura.
         self.cfg = dict(self.cfg, modelo_btw=str(self.modelo))
+        for ponto in self.cfg.get('pontos', {}).values():
+            if 'titulo' in ponto:
+                ponto['titulo'] = ponto['titulo'].replace(self.original.name, self.modelo.name)
         abrir_modelo(self.cfg)
         prazo = time.monotonic() + self.tempos.get('abrir_modelo', 40)
         while time.monotonic() < prazo:
@@ -152,8 +158,13 @@ class Automacao:
             raise RuntimeError('Documento ou preparação alterada. Envio bloqueado.')
         if 'imprimir' in calibrados(self.cfg):
             self.verificar_foco(self.cfg['pontos']['botao_imprimir'])
+        self._dialogo = estado
 
     def executar(self, fluxo: str, valor: str = '') -> None:
+        if fluxo == 'imprimir' and getattr(self, '_dialogo', None) is not None:
+            if self.preparar_validacao() != self._dialogo:
+                raise RuntimeError('Preparação alterada antes do clique final.')
+            self._dialogo = None
         if self.motor is None:
             return self.executar_legado(fluxo, valor)
         if fluxo in ('nome', 'codigo'):

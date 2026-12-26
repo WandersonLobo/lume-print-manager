@@ -140,7 +140,7 @@ def imprimir(produtos: Iterable[Produto], cfg: dict, controle: Controle, emitir:
                         f'Autorizar envio de {modelo.name}? {resumo}')
                     auto.revalidar(estado)
                     auto.exigir_fila_vazia()
-                    if auto.preparar_validacao() != estado:
+                    if assinatura(modelo) != digest or auto.preparar_validacao() != estado:
                         raise RuntimeError('Diálogo alterado durante a consulta à fila.')
                     controle.checar()
                     registrar(db, tentativa, 'sending')
