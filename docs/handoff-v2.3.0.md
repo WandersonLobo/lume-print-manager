@@ -75,3 +75,45 @@ Este documento registra checkpoints persistentes das etapas de finalização da 
 - **Bloqueios**: Nenhum para integrar na `release/v2.3.0`; homologação física depende da impressora online e da autorização do operador.
 - **Próxima etapa**: `03` — Integração e homologação física.
 
+## Checkpoint 03 — Integração na release (homologação física pendente)
+
+- **Identificador da etapa**: `03` — Integração e homologação física
+- **Status**: Parcialmente concluída (código integrado por fast-forward; homologação física pendente de intervenção na estação)
+- **Branch**: `release/v2.3.0` (sincronizada via fast-forward com `fix/print-workflow-next-batch`)
+- **Worktree utilizada**: `Lume_Automacao_BarTender` (`release/v2.3.0`) e `Lume_fix_print_workflow_next_batch`
+- **Commit base**: `aeb045251285b304b67baff565148b3f52843a27`
+- **HEAD atual**: `54c1aa0` (`release/v2.3.0`)
+- **Arquivos modificados**: nenhum novo além dos integrados em `54c1aa0`
+- **Commits realizados**: integração fast-forward `aeb0452..54c1aa0` em `release/v2.3.0`
+- **Testes executados e resultados**:
+  - `python -m pytest -q` em `release/v2.3.0` (`54c1aa0`): `181 passed in 12.54s`.
+  - Verificação do ambiente físico: `ELGIN L42PRO FULL` encontra-se com atributo `0x400` (`PRINTER_ATTRIBUTE_WORK_OFFLINE`) e o processo `BarTend` possui documento aberto `Documento1.btw *`.
+- **Decisões técnicas**:
+  - Não alterar ou fechar `Documento1.btw *` nem acionar impressão física sem autorização explícita e intervenção do operador para colocar a impressora online.
+  - Prosseguir com as etapas independentes autorizadas (04 auditoria de segurança/documentação e 05 empacotamento para validação).
+- **Bloqueios**: Impressora offline (`0x400`), janela pré-existente `Documento1.btw *` no BarTender e necessidade de autorização/conferência física do operador para múltiplos lotes reais (lotes 1 e 2 da planilha sintética).
+- **Próxima etapa**: `04` — Auditoria de segurança e documentação (em paralelo enquanto aguarda estação física); `03` permanece aberta até homologação física completa.
+
+## Checkpoint 04 — Auditoria de segurança e documentação
+
+- **Identificador da etapa**: `04` — Auditoria de segurança e documentação
+- **Status**: Concluída
+- **Branch**: `fix/print-workflow-next-batch` (será integrada por fast-forward em `release/v2.3.0`)
+- **Worktree utilizada**: `Lume_fix_print_workflow_next_batch`
+- **Commit base**: `54c1aa0`
+- **HEAD atual**: pendente de commit de documentação
+- **Arquivos modificados**:
+  - `README.md` (requisitos externos, restrições e limitações conhecidas do BarTender UltraLite)
+  - `docs/operacao.md` (esclarecimento sobre observação imediata do spooler e liberação do lote seguinte após `Aprovar saída física`)
+  - `CHANGELOG.md` (criado com registro da v2.3.0 e limitações conhecidas)
+  - `docs/handoff-v2.3.0.md`
+- **Commits realizados**: pendente (próximo passo antes do empacotamento)
+- **Testes executados e resultados**:
+  - Auditoria integral de objetos Git (`git rev-list --objects --all`) e busca de padrões sensíveis no histórico e árvore de trabalho: zero credenciais, tokens, chaves, caminhos de usuário locais, planilhas reais, `.btw` comerciais, capturas de diagnóstico, logs ou bancos versionados.
+  - Verificação do `.gitignore` e `git status --short --ignored`: `/local/`, `dist/`, `build/`, `.venv/`, `*.xlsx`, `*.btw`, `*.log`, `*.sqlite*`, `config.json` efetivamente ignorados.
+  - Verificação de licenças e redistribuição: dependências de runtime (`openpyxl`, `PyAutoGUI`, `pyperclip`, `pywin32`) e empacotamento (`PyInstaller`) compatíveis; BarTender UltraLite e drivers proprietários não são incluídos no repositório nem no executável. Pendência identificada para abertura pública futura: ausência de arquivo `LICENSE` definindo a licença do projeto.
+- **Decisões técnicas**:
+  - Não criar arquivo `LICENSE` arbitrário sem definição explícita do mantenedor; registrar como pendência para eventual abertura pública do repositório.
+- **Bloqueios**: Nenhum para etapa 05 (empacotamento); publicação pública/estável segue condicionada à conclusão da etapa 03 (homologação física).
+- **Próxima etapa**: `05` — Empacotamento definitivo.
+

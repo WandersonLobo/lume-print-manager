@@ -1,10 +1,17 @@
 # Lume Print Manager
 
-**Lume Print** é o nome curto do aplicativo. Esta branch prepara a versão **2.3.0** e o executável Windows LumePrint.exe. Consulte o [guia de operação e recuperação](docs/operacao.md) antes de imprimir.
+**Lume Print** é o nome curto do aplicativo. Esta branch prepara a versão **2.3.0** e o executável Windows `LumePrint.exe`. Consulte o [guia de operação e recuperação](docs/operacao.md), o [roteiro de homologação física](docs/homologacao.md) e o [registro de mudanças](CHANGELOG.md) antes de imprimir.
 
 Consulte a [preparação para desenvolvimento paralelo](docs/preparacao.md) e o [registro de diagnóstico](docs/diagnosticos.md).
 
-Aplicativo Windows: editor Excel, automação do BarTender por PyAutoGUI e controle de fila por pywin32. O BarTender continua responsável pelo layout, código de barras e dimensões. O aplicativo abre cópias operacionais do BTW na mesma pasta.
+Aplicativo Windows: editor Excel, automação do BarTender por PyAutoGUI (e adaptadores opcionais em modo híbrido) e controle de fila por pywin32/Win32. O BarTender continua responsável pelo layout, código de barras e dimensões. O aplicativo abre cópias operacionais do `.btw` na mesma pasta sem alterar o original.
+
+## Requisitos externos e restrições
+
+- Windows 10/11 com **ELGIN Special Edition BarTender UltraLite** instalado e associado à extensão `.btw`, além do driver da impressora térmica instalado (ex.: Elgin L42 Pro Full).
+- O BarTender UltraLite, drivers proprietários, modelos `.btw` e planilhas não acompanham o repositório nem o executável `LumePrint.exe`.
+- Para executar pelo código-fonte: Python 3.10+ com Tcl/Tk e dependências de `requirements.txt` (`requirements-dev.txt` adiciona `pytest`, `pyinstaller` e `pywinauto==0.6.9` para UIA opcional).
+- **Limitações conhecidas do BarTender UltraLite**: a edição UltraLite não expõe API oficial de automação para alteração de objetos/impressão em lote, exigindo calibração por coordenadas (ou seletores UIA/Win32 validados localmente no modo híbrido), manutenção de zoom/resolução constantes, apenas um documento ativo por janela e ausência de documentos homônimos abertos simultaneamente. A prévia nativa e a abertura de diálogo via UIA permanecem desabilitadas por padrão até validação local.
 
 ## Instalação e atualização
 

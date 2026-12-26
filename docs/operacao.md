@@ -18,7 +18,7 @@ O banco historico.sqlite3 em %LOCALAPPDATA%\LumePrint é compartilhado pela CLI,
 
 Confira nome, código e layout na prévia ou diretamente no BarTender. Volte ao Lume sem editar os campos. Depois confira impressora, quantidade e dados do lote no diálogo. Use **Autorizar envio** apenas se tudo coincidir. Nunca clique em Imprimir no próprio BarTender. Se o Windows não devolver o foco, volte ao mesmo diálogo dentro do tempo configurado.
 
-O programa compara documento, processo, janela, geometria, títulos acessíveis e fila. Controles proprietários podem ocultar valores. A confirmação humana é obrigatória mesmo com UIA. Não toque na preparação após conferi-la. O SQLite confirma sending antes do comando final. Fila vazia não prova impressão física. Conte e confira as etiquetas antes de **Aprovar saída física**.
+O programa compara documento, processo, janela, geometria, títulos acessíveis e fila. Controles proprietários podem ocultar valores. A confirmação humana é obrigatória mesmo com UIA. Não toque na preparação após conferi-la. O SQLite confirma `sending` antes do comando final. A observação do spooler inicia imediatamente no comando de envio (por `EnumJobs` e notificação Win32 de criação de trabalho) mantendo o prazo mínimo `apos_enviar` antes da conferência física; fila vazia não prova impressão física. Conte e confira as etiquetas antes de **Aprovar saída física** para liberar a linha seguinte.
 
 Na CLI, --simular valida somente os dados. --revisar-antes e revisar_primeiro permanecem aceitos. A revisão ocorre em cada lote, inclusive quando a revisão inicial estava desativada. As confirmações são INICIAR, REVISADO, ENVIAR e APROVAR. Uma reimpressão também requer REIMPRIMIR.
 
