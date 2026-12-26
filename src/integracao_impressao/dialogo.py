@@ -226,6 +226,8 @@ def executar_impressao(auto: Any, fluxo: str, valor: str = "") -> None:
         fluxo: abrir_impressao, quantidade ou imprimir, nesta ordem.
         valor: Cópias em decimal apenas no passo quantidade.
     """
+    if "_previa_nativa" in vars(auto):
+        raise RuntimeError("Existe uma prévia aberta ou sem fechamento confirmado.")
     if fluxo == "abrir_impressao":
         if vars(auto).pop("_tentativa_impressao", None) is not None:
             raise RuntimeError("Já havia uma tentativa aberta. Confira o diálogo.")

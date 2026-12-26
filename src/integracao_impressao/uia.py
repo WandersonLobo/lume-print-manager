@@ -14,6 +14,11 @@ def _unico(candidatos: list[Any], nome: str) -> Any | None:
     return candidatos[0] if candidatos else None
 
 
+def visivel(pid: int, hwnd: int) -> bool:
+    """Consulta a presença da janela auxiliar entre as janelas visíveis."""
+    return any(j.handle == hwnd for j in _janelas(pid))
+
+
 def janela(pid: int, hwnd: int) -> Any:
     """Obtém a janela já identificada pelo contexto, sem busca por aproximação."""
     alvo = _unico([j for j in _janelas(pid) if j.handle == hwnd], "janela ativa")
