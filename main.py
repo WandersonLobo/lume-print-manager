@@ -67,6 +67,8 @@ def main() -> int:
             return 0
         from src.controle import Controle, imprimir
         controle = Controle()
+        from src.modelo import vincular_perfil
+        vincular_perfil(cfg, args.config)
         cfg['planilha'] = str(planilha.resolve())
         palavras = {'reimpressao': 'REIMPRIMIR', 'revisao': 'REVISADO',
                     'autorizar': 'ENVIAR', 'fisica': 'APROVAR'}

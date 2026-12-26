@@ -1,5 +1,6 @@
 """Interface Tkinter; operações de impressão ficam em uma thread dedicada."""
 import logging
+import os
 import queue
 import threading
 import subprocess
@@ -8,7 +9,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from .configuracao import carregar, salvar as salvar_config
-from .modelo import caminho_modelo, abrir_modelo, assinatura, copia_operacional
+from .modelo import caminho_modelo, abrir_modelo, assinatura, copia_operacional, vincular_perfil
 from .configuracao import base_aplicativo, preparar_perfil, calibrados
 from .historico import consultar, exclusividade
 from .editor import EditorPlanilha
@@ -295,9 +296,6 @@ class Aplicativo:
             cmd = [sys.executable]
             if not getattr(sys, 'frozen', False):
                 cmd.append(str(self.base/'main.py'))
-            else:
-                import os
-                # Nova instância independente do bootloader do processo pai.
             processo = subprocess.Popen(cmd + ['--config', str(self.config_path), '--calibrar'], creationflags=subprocess.CREATE_NEW_CONSOLE,
                 env=dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT='1') if getattr(sys, 'frozen', False) else None)
         except Exception as e:
@@ -360,6 +358,8 @@ class Aplicativo:
                                             inicio, fim, cfg['max_copias_por_produto'])
             if not produtos:
                 raise ValueError(motivo)
+            vincular_perfil(self.cfg, self.config_path)
+            cfg.update(self.cfg, planilha=str(self.editor.caminho.resolve()))
             return produtos, motivo, caminho_modelo(cfg)
 
         def confirmar(resultado):
@@ -413,7 +413,15 @@ class Aplicativo:
                         concluir(resultado)
                 elif tipo=='estado':self.status.set(valor)
                 elif tipo=='linha':
-                    r,estado=valor;self.estados[r]=estado;self.atualizar();self.tabela.selection_set(str(r));self.tabela.see(str(r))
+                    r, estado = valor
+                    self.estados[r] = estado
+                    iid = str(r)
+                    if self.tabela.exists(iid):
+                        tag = 'aprovado' if estado == 'Aprovado' else 'atencao' if estado == 'Conferir envio' else ''
+                        self.tabela.set(iid, 'estado', estado)
+                        self.tabela.item(iid, tags=(tag,))
+                        self.tabela.selection_set(iid)
+                        self.tabela.see(iid)
                 elif tipo=='aprovacao':
                     self.etapa, msg = valor
                     self.status.set(msg)

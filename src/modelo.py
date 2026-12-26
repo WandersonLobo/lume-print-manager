@@ -70,3 +70,19 @@ def calibrar_copia(cfg: dict, caminho: Path) -> None:
             raise ValueError('Modelo alterado. Repita a calibração.')
         perfil.update(modelo_btw=str(modelo), modelo_calibrado=str(modelo), modelo_sha256=digest)
         salvar(caminho, perfil)
+
+
+def vincular_perfil(cfg: dict, caminho: Path) -> None:
+    """Registra a primeira identidade de um perfil v3 sem perder os pontos."""
+    from .configuracao import carregar, salvar
+    if cfg.get('modelo_sha256') or not cfg.get('modelo_calibrado'):
+        return
+    modelo = caminho_modelo(cfg)
+    if str(modelo) != cfg['modelo_calibrado']:
+        return
+    perfil = carregar(caminho)
+    if perfil != cfg:
+        raise ValueError('Perfil alterado em disco. Reabra a configuração.')
+    perfil['modelo_sha256'] = assinatura(modelo)
+    salvar(caminho, perfil)
+    cfg.update(perfil)

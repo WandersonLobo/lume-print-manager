@@ -38,6 +38,14 @@ class Automacao:
         pg.PAUSE = self.tempos['entre_acoes']
         if not fluxos:
             return
+        for fluxo in fluxos:
+            if fluxo == 'imprimir':
+                continue
+            for passo in cfg['fluxos'][fluxo]:
+                if (passo.get('ponto') == 'botao_imprimir'
+                        or passo.get('acao') == 'tecla' and passo.get('tecla') in ('enter', 'return')
+                        and fluxo == 'quantidade'):
+                    raise ValueError('Ação de envio antes da autorização. Confira o perfil.')
         if 'imprimir' in fluxos:
             final = cfg['fluxos']['imprimir']
             if len(final) != 1 or final[0]['acao'] != 'clique' or final[0].get('ponto') != 'botao_imprimir':
@@ -86,7 +94,7 @@ class Automacao:
             self.checkpoint()
             hwnd, pid, titulo = self.janela_ativa()
             if (titulo_modelo(titulo, self.modelo, self.cfg['titulo_principal'])
-                    and (self.hwnd is None or hwnd == self.hwnd)):
+                    and (self.hwnd is None or (hwnd == self.hwnd and pid == self.pid))):
                 titulo_limpo = titulo.replace('*', '').strip()
                 if self.titulo_documento is not None and titulo_limpo != self.titulo_documento:
                     raise RuntimeError('O documento ativo mudou. Reinicie após conferir o modelo.')
@@ -117,7 +125,15 @@ class Automacao:
         hwnd, pid, titulo = self.janela_ativa()
         if hwnd == self.hwnd or pid != self.pid or self.gui.GetAncestor(hwnd, 3) != self.hwnd:
             raise RuntimeError('Diálogo de impressão sem vínculo com o documento.')
-        return hwnd, pid, titulo, tuple(self.gui.GetWindowRect(hwnd))
+        # Compare também os valores expostos por controles Win32. Alguns
+        # controles proprietários só permitem a conferência pelo operador.
+        campos = []
+        def observar(filho: int, _) -> bool:
+            if self.gui.IsWindowVisible(filho):
+                campos.append((filho, self.gui.GetWindowText(filho)))
+            return True
+        self.gui.EnumChildWindows(hwnd, observar, None)
+        return hwnd, pid, titulo, tuple(self.gui.GetWindowRect(hwnd)), tuple(sorted(campos))
 
     def revalidar(self, estado: tuple) -> None:
         """Exige o mesmo diálogo após a intervenção humana."""

@@ -187,3 +187,62 @@ def test_previa(ambiente):
     assert executar(ambiente)[0]
     auto.motor.abrir_previa.assert_called_once_with(auto)
     auto.motor.fechar_previa.assert_called_once_with(auto)
+
+
+def test_vinculo_antigo_e_alteracao(ambiente, tmp_path, monkeypatch):
+    from src.modelo import vincular_perfil
+    from src.configuracao import salvar
+    cfg = carregar(Path('config.example.json'))
+    modelo = Path(ambiente[0]['modelo_btw'])
+    cfg.update(modelo_btw=str(modelo), modelo_calibrado=str(modelo), pontos={'valido': {}})
+    perfil = tmp_path / 'perfil.json'
+    salvar(perfil, cfg)
+    vincular_perfil(cfg, perfil)
+    assert carregar(perfil)['pontos'] == {'valido': {}}
+    assert carregar(perfil)['modelo_sha256'] == assinatura(modelo)
+    modelo.write_bytes(b'mudou')
+    simular_windows(monkeypatch)
+    with pytest.raises(ValueError, match='Calibre'):
+        Automacao(carregar(perfil))
+
+
+def test_inicio_sem_planilha(tmp_path, monkeypatch):
+    import tkinter as tk
+    from src.configuracao import preparar_perfil
+    from src.interface import Aplicativo
+    monkeypatch.setitem(sys.modules, 'win32print', Mock(EnumPrinters=Mock(return_value=[])))
+    preparar_perfil(tmp_path)
+    raiz = tk.Tk()
+    raiz.withdraw()
+    try:
+        app = Aplicativo(raiz, tmp_path)
+        assert app.editor is None and app.modo.get() == 'legado'
+        app.bloquear(True)
+        assert app.lista.instate(['disabled'])
+        app.bloquear(False)
+        assert app.lista.instate(['readonly'])
+    finally:
+        raiz.destroy()
+
+
+def test_dialogo_trocado_na_fila(ambiente):
+    _, banco, auto = ambiente
+    auto.preparar_validacao = Mock(side_effect=[1, 2])
+    assert not executar(ambiente)[0]
+    assert estados(banco)[0][0] == 'failed' and auto.enviados == 0
+
+
+def test_simulacao_cli(tmp_path, monkeypatch, capsys):
+    from openpyxl import Workbook
+    import main
+    cfg = tmp_path / 'perfil.json'
+    cfg.write_bytes(Path('config.example.json').read_bytes())
+    wb = Workbook()
+    wb.active.title = 'Produtos'
+    wb.active.append(['Nome', 'Codigo_Barras', 'Quantidade'])
+    wb.active.append(['A', '0001', 2])
+    wb.save(tmp_path / 'produtos.xlsx')
+    monkeypatch.setattr(main, 'BASE', tmp_path)
+    monkeypatch.setattr(sys, 'argv', ['main.py', '--config', str(cfg), '--simular', '--inicio', '2'])
+    assert main.main() == 0
+    assert '0001' in capsys.readouterr().out

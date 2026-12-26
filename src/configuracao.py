@@ -28,12 +28,12 @@ def carregar(caminho: Path) -> dict[str, Any]:
     if not cfg['impressora'].strip() or not cfg['titulo_principal'].strip():
         raise ValueError('Informe impressora e título do programa.')
     for nome, valor in cfg['tempos'].items():
-        if isinstance(valor, bool) or not isinstance(valor, (float, int)) or valor < 0:
+        if isinstance(valor, bool) or not isinstance(valor, (float, int)) or not math.isfinite(valor) or valor < 0:
             raise ValueError(f'Tempo inválido: {nome}')
     for nome in ('retorno_ao_programa', 'intervalo_fila', 'limite_fila'):
         if cfg['tempos'][nome] <= 0:
             raise ValueError(f'Tempo deve ser positivo: {nome}')
-    if not isinstance(cfg['max_copias_por_produto'], int) or cfg['max_copias_por_produto'] < 1:
+    if type(cfg['max_copias_por_produto']) is not int or cfg['max_copias_por_produto'] < 1:
         raise ValueError('Limite de cópias inválido.')
     integracao(cfg)
     if cfg['modelo_btw']:
@@ -51,21 +51,12 @@ def integracao(cfg: dict) -> dict:
     """Completa perfis anteriores preservando pontos e seletores existentes."""
     perfil = cfg.setdefault('integracao', {})
     padrao = {
-        "modo": "legado",
-        "edicao": {
-                "nome": "calibrado",
-                "codigo": "calibrado",
-                "seletores": {}
-        },
-        "impressao": {
-                "modo": "calibrado",
-                "seletores": {}
-        },
-        "previa": {
-                "habilitada": True
-        },
-        "timeout_controle": 10
-}
+        'modo': 'legado',
+        'edicao': {'nome': 'calibrado', 'codigo': 'calibrado', 'seletores': {}},
+        'impressao': {'modo': 'calibrado', 'seletores': {}},
+        'previa': {'habilitada': True},
+        'timeout_controle': 10,
+    }
     if not isinstance(perfil, dict):
         raise ValueError('Perfil de integração inválido.')
     for chave, valor in padrao.items():
@@ -113,5 +104,9 @@ def preparar_perfil(base: Path) -> None:
     destino = base / 'config.json'
     if not destino.exists():
         exemplo = Path(__file__).resolve().parents[1] / 'config.example.json'
-        with destino.open('xb') as arq:
-            arq.write(exemplo.read_bytes())
+        dados = exemplo.read_bytes()
+        try:
+            with destino.open('xb') as arq:
+                arq.write(dados)
+        except FileExistsError:
+            pass

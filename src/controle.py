@@ -23,28 +23,28 @@ class Controle:
         self.pausar = threading.Event()
         self.aprovar = threading.Event()
 
-    def checar(self):
+    def checar(self) -> None:
         if self.cancelar.is_set():
             raise Cancelado('Cancelamento solicitado.')
 
-    def esperar(self, segundos):
+    def esperar(self, segundos: float) -> None:
         if self.cancelar.wait(segundos):
             self.checar()
 
-    def limite_lote(self, emitir):
+    def limite_lote(self, emitir: Callable) -> None:
         if self.pausar.is_set():
             emitir('estado', 'Pausado — nenhum novo lote será enviado.')
         while self.pausar.is_set():
             self.esperar(.1)
         self.checar()
 
-    def aguardar_aprovacao(self, emitir, etapa, mensagem):
+    def aguardar_aprovacao(self, emitir: Callable, etapa: str, mensagem: str) -> None:
+        self.checar()
         self.aprovar.clear()
         emitir('aprovacao', (etapa, mensagem))
         while not self.aprovar.wait(.1):
             self.checar()
         self.checar()
-
 
 
 def snapshot(produtos: Iterable[Produto], limite: int) -> tuple[Produto, ...]:
@@ -92,7 +92,7 @@ def imprimir(produtos: Iterable[Produto], cfg: dict, controle: Controle, emitir:
         lotes = snapshot(produtos, cfg['max_copias_por_produto'])
         perfil = integracao(cfg)
         planilha = str(Path(cfg['planilha']).resolve()).casefold() + '|' + cfg['aba']
-        impressora = cfg['impressora'].strip()
+        impressora = cfg['impressora'] = cfg['impressora'].strip()
         if not impressora:
             raise ValueError('Selecione uma impressora.')
         if criar_auto is None:
@@ -104,7 +104,9 @@ def imprimir(produtos: Iterable[Produto], cfg: dict, controle: Controle, emitir:
             modelo = caminho_modelo(cfg)
             digest = assinatura(modelo)
             identidade = str(modelo).casefold() + '|' + digest
-            auto = criar_auto(cfg)
+            auto = criar_auto(deepcopy(cfg))
+            if assinatura(modelo) != digest:
+                raise RuntimeError('Modelo alterado durante a preparação.')
             auto.checkpoint = controle.checar
             auto.esperar = controle.esperar
             for i, p in enumerate(lotes):
@@ -138,6 +140,8 @@ def imprimir(produtos: Iterable[Produto], cfg: dict, controle: Controle, emitir:
                         f'Autorizar envio de {modelo.name}? {resumo}')
                     auto.revalidar(estado)
                     auto.exigir_fila_vazia()
+                    if auto.preparar_validacao() != estado:
+                        raise RuntimeError('Diálogo alterado durante a consulta à fila.')
                     controle.checar()
                     registrar(db, tentativa, 'sending')
                     enviado = True
