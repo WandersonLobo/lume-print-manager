@@ -16,7 +16,7 @@ Aplicativo Windows: editor Excel, automação do BarTender por PyAutoGUI e contr
 ## Seleção e calibração do modelo
 
 1. Feche outras janelas/documentos do BarTender, especialmente documentos de mesmo nome. Clique em **Selecionar modelo BTW** e escolha o arquivo `.btw` (não um PNG ou SVG). A escolha é salva no JSON do perfil ativo. Trocar o modelo invalida a calibração desse perfil.
-2. Clique em **Calibrar modelo**. O aplicativo abrirá o documento e o terminal de calibração. Maximize o BarTender, mantenha o zoom e a resolução constantes; o ponto de nome deve realmente permitir edição direta de texto com um clique e Ctrl+A (não seleção de todos os objetos). Verifique manualmente esse comportamento antes de calibrar. Se a sua instalação precisar de duplo clique, ajuste a ação em `fluxos.nome` para `duplo_clique` e recalibre. Se abrir uma janela de propriedades, não utilize esse fluxo direto sem adaptar.
+2. Clique em **Calibrar modelo**. O aplicativo abrirá o documento e o terminal de calibração. Maximize o BarTender, mantenha o zoom e a resolução constantes; o ponto de nome deve abrir a edição direta com o texto anterior inteiramente selecionado após um clique. O aplicativo só cola o novo nome quando confirma o foco nesse editor e a seleção completa. Verifique manualmente esse comportamento antes de calibrar. Se a sua instalação precisar de duplo clique, ajuste a ação em `fluxos.nome` para `duplo_clique` e recalibre. Se abrir uma janela de propriedades, não utilize esse fluxo direto sem adaptar.
 3. Para cada instrução, aponte com o mouse para o controle e pressione F8. F9 cancela. Não clique em Imprimir durante a calibração. Use Alt+Tab para ler as instruções do terminal.
 
 | Ordem | Ponto | Local |
